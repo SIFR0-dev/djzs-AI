@@ -525,16 +525,20 @@ check("X18 every anchor the page writes carries target=_blank and rel=noopener",
 }
 
 
-// X19 mapping pin for a body that carries BOTH instrument and market: main dispatches on `market` being a string -> PM mapping
+// X19 mapping pin for a body that carries BOTH instrument and market. The attested ruleset chooses the mapping (#191): under
+// DJZS-LF-* it is perp (market = instrument), so the body binds to the perp key and its PM-mapping hash does not.
 {
   const BOTH = { ...PERP, market: "KXBTCD-26SEP0217-T76999.99" }
   const { hashTypedData } = await import("viem")
   const TYPES_ = { DJZSIntent: [{ name: "action", type: "string" }, { name: "venue", type: "string" }, { name: "market", type: "string" }, { name: "side", type: "string" }, { name: "thesis", type: "string" }, { name: "probability_basis", type: "string" }, { name: "size_usd_cents", type: "uint256" }, { name: "max_loss_usd_cents", type: "uint256" }, { name: "exit_condition", type: "string" }, { name: "params_hash", type: "bytes32" }] }
   const pm = hashTypedData({ domain: { name: "DJZS", version: "2", chainId: 8453 }, types: TYPES_, primaryType: "DJZSIntent", message: { action: "pm_trade", venue: "Binance", market: BOTH.market, side: "LONG", thesis: BOTH.thesis, probability_basis: "", size_usd_cents: 300000n, max_loss_usd_cents: 0n, exit_condition: "", params_hash: "0x" + "00".repeat(32) } })
   const UID2 = "0x" + "78".repeat(32)
+  reset(); net.attestations.set(UID2, attestation(UID2, encodeAtt(PERP_PINNED, "FAIL", 30, ["DJZS-S01"], "DJZS-LF-v1.2")))
+  const r = await recompute({ ...SAMPLE, intent: BOTH, intent_hash: PERP_PINNED, intent_sha256: undefined, verdict: "FAIL", risk_score: 30, flags: ["DJZS-S01"], eas_uid: UID2 })
+  check("X19 the attested DJZS-LF ruleset maps a body with BOTH instrument and a string market as perp: it binds to the perp key", row(r, "The thesis it was for")?.chip === "PROVEN" && r.state === "pass", `${r.state} ${JSON.stringify(r.rows)}`)
   reset(); net.attestations.set(UID2, attestation(UID2, encodeAtt(pm, "FAIL", 30, ["DJZS-S01"], "DJZS-LF-v1.2")))
-  const r = await recompute({ ...SAMPLE, intent: BOTH, intent_hash: pm, intent_sha256: undefined, verdict: "FAIL", risk_score: 30, flags: ["DJZS-S01"], eas_uid: UID2 })
-  check("X19 main's dispatch (shape-based; the route-by-ruleset change replaces this check): a body with BOTH instrument and a string market still maps as PM and binds", row(r, "The thesis it was for")?.chip === "PROVEN" && r.state === "pass", `${r.state} ${JSON.stringify(r.rows)}`)
+  const r2 = await recompute({ ...SAMPLE, intent: BOTH, intent_hash: pm, intent_sha256: undefined, verdict: "FAIL", risk_score: 30, flags: ["DJZS-S01"], eas_uid: UID2 })
+  check("X19b …and the same body's PM-mapping hash under that attestation is a MISMATCH, never PASS", row(r2, "The thesis it was for")?.chip === "MISMATCH" && r2.state !== "pass", `${r2.state} ${JSON.stringify(r2.rows)}`)
 }
 
 // X20 the node must echo the UID asked for
