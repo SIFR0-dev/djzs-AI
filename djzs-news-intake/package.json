@@ -1,0 +1,25 @@
+{
+  "name": "djzs-news-intake",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DJZS news intake (trial). Polls the CryptoPanic posts API on a cron, keeps hashed receipts in D1, and derives a versioned reading queue for the Daily Narrative Scan. Discovery only, never record-bearing.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --show-interactive-dev-session=false",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p test",
+    "test": "tsx test/unit.test.ts",
+    "test:integration": "node test/integration.mjs",
+    "build:dry": "DJZS_BUILD_ONLY=1 wrangler deploy --dry-run --outdir /tmp/djzs-news-intake-dry",
+    "deploy": "wrangler deploy --tag \"$(git rev-parse --short=12 HEAD)\" --message \"$(git rev-parse HEAD)\""
+  },
+  "dependencies": {
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20260702.1",
+    "@types/node": "22.20.7",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "wrangler": "4.107.0"
+  }
+}

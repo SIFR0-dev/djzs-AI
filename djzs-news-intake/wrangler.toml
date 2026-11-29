@@ -1,0 +1,54 @@
+name = "djzs-news-intake"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+# No public page. Every route sits behind the INTAKE_TOKEN bearer check, and the Worker name avoids the
+# provider's name: CryptoPanic's API terms bar using its name or branding for an app without approval.
+# workers_dev stays true because scripts/intake.mjs needs a URL; there is no custom domain on purpose.
+workers_dev = true
+
+# OFF on purpose. Request tracing records outbound subrequest URLs, and every CryptoPanic URL carries the
+# auth token in its query string. Logs written by this code are redacted; a trace would not be.
+[observability]
+enabled = false
+
+[vars]
+CP_BASE = "https://cryptopanic.com/api"
+# The plan segment of the API path. Confirm it on the CryptoPanic API dashboard after buying.
+CP_PLAN = "growth"
+CP_REGIONS = "en"
+# Budget for the one-week Growth trial (600 requests). The cron alone uses 72 a day = 504 a week; the
+# rest is headroom for page-2 reads when a run finds a gap. Hard caps: the Worker refuses a call past
+# either one, and records the refusal. For the monthly plan (3,000 a month): QUOTA_CALLS = "2950",
+# QUOTA_WINDOW_DAYS = "30", DAILY_CALL_CAP = "100".
+QUOTA_CALLS = "590"
+QUOTA_WINDOW_DAYS = "7"
+DAILY_CALL_CAP = "90"
+MAX_PAGES_PER_RUN = "3"
+PAGE_DELAY_MS = "1100"
+RETRY_DELAY_MS = "5000"
+# Kill switch without a deploy of new code: set to "true" (or delete the CRYPTOPANIC_TOKEN secret).
+PAUSED = "false"
+# What a packet must be checked against before it counts toward the trial. Set before the first pull;
+# do not change it mid-trial (the report states the set it used).
+COMPARE_SOURCES = "surf_news,youtube_intake"
+
+# SECRETS (never [vars]): CRYPTOPANIC_TOKEN and INTAKE_TOKEN, set with `wrangler secret bulk` from the
+# file scripts/intake.mjs writes. See README.md.
+
+# database_id is omitted on purpose. `npx wrangler d1 create djzs-news-intake` creates the database, and
+# wrangler 4.107 resolves this binding by database_name on deploy and on `d1 migrations apply`. Nothing
+# in this file has to be edited after the database exists, so the predeploy guard's clean-tree rule holds.
+[[d1_databases]]
+binding = "DB"
+database_name = "djzs-news-intake"
+migrations_dir = "migrations"
+
+# Every 20 minutes, off the top of the hour (the scheduler is busiest at :00).
+[triggers]
+crons = ["7,27,47 * * * *"]
+
+# The repo's predeploy guard: refuses a dirty tree, a HEAD that is not origin/main, or red types.
+# `npm run build:dry` sets DJZS_BUILD_ONLY=1 for a bundle that uploads nothing.
+[build]
+command = "node ../djzs-trust-mcp/scripts/predeploy-guard.mjs"
