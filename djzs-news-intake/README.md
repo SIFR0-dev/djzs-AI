@@ -8,7 +8,7 @@ The Daily Narrative Scan's CryptoPanic intake, built for a one-week trial starti
 
 | | |
 |---|---|
-| Plan | CryptoPanic Growth (weekly), $50, real-time, 600 requests |
+| Plan | CryptoPanic Growth (weekly), $50, real-time, 600 requests; API path segment `growth_weekly` (`CP_PLAN`) |
 | Cadence | cron `7,27,47 * * * *`: 72 calls a day, 504 in 7 days |
 | Budget | hard caps: 590 calls in any 7 days, 90 per UTC day; a refused call is recorded, never made |
 | Paging | page 1 every run; page 2 or 3 only when page 1 holds no post already stored (a gap) |
@@ -55,7 +55,20 @@ node scripts/intake.mjs health
 
 Before the first pull, decide `COMPARE_SOURCES` (`surf_news,youtube_intake` by default). The YouTube thesis-intake Worker is not deployed, so `youtube_intake` means the YouTube sources the scan reads by hand. If you will not check YouTube for every claim, set it to `surf_news` in `wrangler.toml` and merge that first. A packet missing a check never counts.
 
-Buy the Growth week, then start the clock:
+Before paying, check that the Worker can reach the API at all. A made-up token costs nothing and uses no quota:
+
+```
+cd ~/djzs-AI/djzs-news-intake
+node scripts/intake.mjs token
+node scripts/intake.mjs push-secrets
+node scripts/intake.mjs pull
+node scripts/intake.mjs calls
+npx wrangler secret delete CRYPTOPANIC_TOKEN
+```
+
+At the hidden prompt, type `probeprobeprobeprobe`. `calls` should show `http_error 400` with `Token not found`: the request reached CryptoPanic from Cloudflare (observed from outside Cloudflare on 2026-11-29). `blocked_html 403` means the edge blocks Worker egress: stop, and do not buy. Delete the made-up token straight away; until then every cron run spends one call from the 590-call budget.
+
+Buy the Growth week. If checkout makes it a weekly subscription, set it to cancel at the end of the period right away; the trial week still runs in full. Then start the clock:
 
 ```
 cd ~/djzs-AI/djzs-news-intake
@@ -70,8 +83,8 @@ A working pull returns `"status": "seed"` with about 20 new posts. Anything else
 
 | what `calls` shows | meaning | do |
 |---|---|---|
-| `http_error 401` | token wrong | `token` + `push-secrets` again |
-| `http_error 404` | plan segment wrong | check `CP_PLAN` against the API dashboard |
+| `http_error 400`, excerpt `Token not found` | token wrong (the live API answers 400, not the 401 its docs list) | `token` + `push-secrets` again |
+| `http_error 404`, excerpt `Unknown API endpoint` | plan segment wrong; the excerpt lists the valid ones | set `CP_PLAN` to the dashboard's value in a PR |
 | `http_error 403` (JSON) | rate limit, or the plan lacks something | read the excerpt; the client sends only `auth_token`, `public`, `regions`, `page` |
 | `blocked_html 403` | Cloudflare's edge is challenging Worker egress | stop and report it: the trial cannot run from a Worker |
 

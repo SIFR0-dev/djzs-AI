@@ -30,8 +30,8 @@ const ins = (code: string, title: string): Instrument => ({ code, title, slug: t
 
 // ── redaction ────────────────────────────────────────────────────────────────
 await t("redact: query value, encoded value, and the literal secret anywhere", () => {
-  const url = `https://cryptopanic.com/api/growth/v2/posts/?auth_token=${TOKEN}&public=true&page=2`;
-  assert.equal(redact(url, TOKEN), "https://cryptopanic.com/api/growth/v2/posts/?auth_token=REDACTED&public=true&page=2");
+  const url = `https://cryptopanic.com/api/growth_weekly/v2/posts/?auth_token=${TOKEN}&public=true&page=2`;
+  assert.equal(redact(url, TOKEN), "https://cryptopanic.com/api/growth_weekly/v2/posts/?auth_token=REDACTED&public=true&page=2");
   assert.ok(!redact(`next=x%3Fauth_token%3D${TOKEN}%26page%3D3`, TOKEN).includes(TOKEN));
   assert.equal(redact(`error: bad key ${TOKEN}.`, TOKEN), "error: bad key REDACTED.");
   const body = JSON.stringify({ next: url, previous: url.replace("page=2", "page=1"), results: [] });
@@ -45,7 +45,7 @@ await t("redact: a short secret never blanks ordinary text", () => {
 
 // ── config ───────────────────────────────────────────────────────────────────
 await t("config: trial-safe defaults", () => {
-  assert.equal(cfg.plan, "growth");
+  assert.equal(cfg.plan, "growth_weekly");
   assert.equal(cfg.quotaCalls, 590);
   assert.equal(cfg.quotaWindowDays, 7);
   assert.equal(cfg.dailyCap, 90);
@@ -54,7 +54,7 @@ await t("config: trial-safe defaults", () => {
   assert.deepEqual(cfg.compareSources, ["surf_news", "youtube_intake"]);
 });
 await t("config: malformed values stop the Worker instead of falling back", () => {
-  for (const bad of [{ QUOTA_CALLS: "lots" }, { QUOTA_WINDOW_DAYS: "0" }, { CP_PLAN: "pro" }, { PAUSED: "yes" }, { CP_BASE: "http://cryptopanic.com/api" }, { COMPARE_SOURCES: "Surf News" }]) {
+  for (const bad of [{ QUOTA_CALLS: "lots" }, { QUOTA_WINDOW_DAYS: "0" }, { CP_PLAN: "pro" }, { CP_PLAN: "developer" }, { PAUSED: "yes" }, { CP_BASE: "http://cryptopanic.com/api" }, { COMPARE_SOURCES: "Surf News" }]) {
     assert.throws(() => readConfig(env(bad)), ConfigError, JSON.stringify(bad));
   }
   assert.equal(readConfig(env({ CP_BASE: "http://127.0.0.1:8788/api" })).base, "http://127.0.0.1:8788/api");
@@ -63,7 +63,7 @@ await t("config: malformed values stop the Worker instead of falling back", () =
 // ── request shape ────────────────────────────────────────────────────────────
 await t("postsUrl: only parameters every plan accepts", () => {
   const u = new URL(postsUrl(cfg, TOKEN, 1));
-  assert.equal(u.pathname, "/api/growth/v2/posts/");
+  assert.equal(u.pathname, "/api/growth_weekly/v2/posts/");
   assert.deepEqual([...u.searchParams.keys()].sort(), ["auth_token", "public", "regions"]);
   assert.equal(new URL(postsUrl(cfg, TOKEN, 3)).searchParams.get("page"), "3");
   for (const enterpriseOnly of ["size", "search", "last_pull", "panic_period", "panic_sort", "with_content"]) assert.ok(!u.searchParams.has(enterpriseOnly));

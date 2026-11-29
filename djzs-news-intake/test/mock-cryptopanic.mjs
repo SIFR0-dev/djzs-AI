@@ -10,7 +10,7 @@
  */
 import http from "node:http";
 
-let state = { token: "", plan: "growth", pages: {}, queue: [] };
+let state = { token: "", plan: "growth_weekly", pages: {}, queue: [] };
 let log = [];
 
 export function startMock(port) {
@@ -28,7 +28,7 @@ export function startMock(port) {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ requests: log.length, log }));
       return;
     }
-    const m = /^\/api\/([a-z]+)\/v2\/posts\/$/.exec(url.pathname);
+    const m = /^\/api\/([a-z_]+)\/v2\/posts\/$/.exec(url.pathname);
     log.push({ at: new Date().toISOString(), path: url.pathname, page: url.searchParams.get("page") ?? "1", params: [...url.searchParams.keys()].sort() });
     if (!m || m[1] !== state.plan) {
       res.writeHead(404, { "content-type": "application/json" }).end('{"detail":"Not found."}');

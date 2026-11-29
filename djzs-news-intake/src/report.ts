@@ -169,7 +169,7 @@ export async function buildReport(db: D1Database, cfg: Config, now: Date, fromQ?
       ? `So far: ${counted} counted claims (need ${TRIAL_RULE.claims_min}), ${medTxt}. The window closes ${to}.`
       : result === "PASS"
         ? `PASS: ${counted} counted claims (need ${TRIAL_RULE.claims_min}) and ${medTxt}. Move to the monthly Growth plan; commit to annual only after a quarter.`
-        : `FAIL: ${counted} counted claims (need ${TRIAL_RULE.claims_min}) and ${medTxt}. Cancel the plan: nothing recurring was committed.`;
+        : `FAIL: ${counted} counted claims (need ${TRIAL_RULE.claims_min}) and ${medTxt}. Cancel the plan.`;
 
   return {
     trial_rule: TRIAL_RULE,

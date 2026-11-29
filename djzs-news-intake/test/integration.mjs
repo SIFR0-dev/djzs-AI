@@ -67,7 +67,7 @@ const api = async (path, { method = "GET", body, token = INTAKE } = {}) => {
   } catch {}
   return { status: r.status, json, text };
 };
-const scenario = (s) => fetch(`${M}/__scenario`, { method: "POST", body: JSON.stringify({ token: CP_TOKEN, plan: "growth", pages: {}, ...s }) });
+const scenario = (s) => fetch(`${M}/__scenario`, { method: "POST", body: JSON.stringify({ token: CP_TOKEN, plan: "growth_weekly", pages: {}, ...s }) });
 const mockCount = async () => (await (await fetch(`${M}/__stats`)).json()).requests;
 async function cron() {
   const before = (await api("/api/runs?limit=1")).json?.runs?.[0]?.id;

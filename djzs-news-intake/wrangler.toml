@@ -14,8 +14,9 @@ enabled = false
 
 [vars]
 CP_BASE = "https://cryptopanic.com/api"
-# The plan segment of the API path. Confirm it on the CryptoPanic API dashboard after buying.
-CP_PLAN = "growth"
+# The plan segment of the API path: growth_weekly for the $50 weekly plan, growth for the monthly plan. The live API
+# lists /api/{growth|growth_weekly|enterprise}/v2/ as its valid paths. Confirm on the API dashboard after buying.
+CP_PLAN = "growth_weekly"
 CP_REGIONS = "en"
 # Budget for the one-week Growth trial (600 requests). The cron alone uses 72 a day = 504 a week; the
 # rest is headroom for page-2 reads when a run finds a gap. Hard caps: the Worker refuses a call past

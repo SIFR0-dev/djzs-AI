@@ -1,6 +1,8 @@
 import type { Env } from "./types";
 
-export const PLANS = ["developer", "growth", "enterprise"] as const;
+// The live API names its valid paths in its own 404 (2026-11-29): /api/{growth|growth_weekly|enterprise}/v2/.
+// The docs page still lists "developer", which the server no longer serves. The weekly trial plan is growth_weekly.
+export const PLANS = ["growth_weekly", "growth", "enterprise"] as const;
 export type Plan = (typeof PLANS)[number];
 
 export interface Config {
@@ -44,7 +46,7 @@ export function readConfig(env: Env): Config {
   const local = u.hostname === "127.0.0.1" || u.hostname === "localhost";
   if (u.protocol !== "https:" && !(local && u.protocol === "http:")) throw new ConfigError("CP_BASE must be https (plain http is allowed only for a localhost mock)");
 
-  const plan = (env.CP_PLAN ?? "growth") as Plan;
+  const plan = (env.CP_PLAN ?? "growth_weekly") as Plan;
   if (!PLANS.includes(plan)) throw new ConfigError(`CP_PLAN must be one of ${PLANS.join(", ")}`);
 
   const regions = env.CP_REGIONS ?? "en";
