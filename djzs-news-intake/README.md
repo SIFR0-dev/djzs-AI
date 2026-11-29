@@ -28,7 +28,7 @@ An unchecked source is never treated as a miss.
 Merge the PR first. The predeploy guard deploys only a clean tree whose HEAD is origin/main.
 
 ```
-cd ~/djzs-om
+cd ~/djzs-AI
 git switch main
 git pull
 cd djzs-news-intake
@@ -43,7 +43,7 @@ npm run deploy
 Set the admin token (the CryptoPanic token comes later):
 
 ```
-cd ~/djzs-om/djzs-news-intake
+cd ~/djzs-AI/djzs-news-intake
 node scripts/intake.mjs init
 node scripts/intake.mjs push-secrets
 node scripts/intake.mjs health
@@ -58,7 +58,7 @@ Before the first pull, decide `COMPARE_SOURCES` (`surf_news,youtube_intake` by d
 Buy the Growth week, then start the clock:
 
 ```
-cd ~/djzs-om/djzs-news-intake
+cd ~/djzs-AI/djzs-news-intake
 node scripts/intake.mjs token
 node scripts/intake.mjs push-secrets
 node scripts/intake.mjs pull
@@ -80,7 +80,7 @@ A working pull returns `"status": "seed"` with about 20 new posts. Anything else
 ## During the scan
 
 ```
-cd ~/djzs-om/djzs-news-intake
+cd ~/djzs-AI/djzs-news-intake
 node scripts/intake.mjs queue
 ```
 
@@ -117,7 +117,7 @@ How the gate works:
 ## Day 7
 
 ```
-cd ~/djzs-om/djzs-news-intake
+cd ~/djzs-AI/djzs-news-intake
 node scripts/intake.mjs report
 ```
 
@@ -160,7 +160,7 @@ Any change to a rule is a version bump. `node scripts/intake.mjs derive --rebuil
 ## Develop
 
 ```
-cd ~/djzs-om/djzs-news-intake
+cd ~/djzs-AI/djzs-news-intake
 npm ci
 npm run typecheck
 npm test
