@@ -12,14 +12,15 @@ The Daily Narrative Scan's CryptoPanic intake, built for a one-week trial starti
 | Cadence | cron `7,27,47 * * * *`: 72 calls a day, 504 in 7 days |
 | Budget | hard caps: 590 calls in any 7 days, 90 per UTC day; a refused call is recorded, never made |
 | Paging | page 1 every run; page 2 or 3 only when page 1 holds no post already stored (a gap) |
-| Pass rule | `DJZS-NEWS-TRIAL-v1.0` in `src/report.ts`: **7 or more counted claims** AND **median ingest lag of 10 minutes or less**, over the 7 days from the first accepted page |
+| Pass rule | `DJZS-NEWS-TRIAL-v1.1` in `src/report.ts`: **7 or more counted claims, one per story** AND **median ingest lag of 10 minutes or less**, over the 7 days from the first accepted page |
 
 The plans page says 600 a week and the overview page says 600 a month. Either way, one week of the cron is 504 calls and the guard stops at 590, so the defaults are safe for the trial week.
 
-A claim **counts** when it meets all three conditions:
+A claim **counts** when it meets every condition below. Each one is a line of `TRIAL_RULE` in `src/report.ts`:
 - its packet quotes the feed verbatim;
 - it carries a verbatim falsifier or names a venue;
-- every comparison source in `COMPARE_SOURCES` was checked and did not have it.
+- every comparison source in `COMPARE_SOURCES` was checked and did not have it;
+- it counts once per story: seven outlets carrying one headline are one claim. A packet on a post the rules have not processed yet keeps the grade unfinished until `derive` runs.
 
 An unchecked source is never treated as a miss.
 

@@ -122,7 +122,7 @@ try {
   check("no token → 401", (await api("/api/health", { token: null })).status === 401);
   check("wrong token → 401", (await api("/api/health", { token: "x".repeat(48) })).status === 401);
   const h = await api("/api/health");
-  check("health → 200, token set, trial rule pinned", h.status === 200 && h.json.cryptopanic_token_set === true && h.json.rule_versions.trial === "DJZS-NEWS-TRIAL-v1.0", h.text);
+  check("health → 200, token set, trial rule pinned", h.status === 200 && h.json.cryptopanic_token_set === true && h.json.rule_versions.trial === "DJZS-NEWS-TRIAL-v1.1", h.text);
   check("unknown path → 404", (await api("/nope")).status === 404);
 
   // seed
