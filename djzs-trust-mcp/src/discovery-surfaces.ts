@@ -34,6 +34,8 @@ import {
   TERMS_URL,
   DESCRIPTION,
 } from "./http-x402-bazaar.v2";
+// The free route's caps come from the route itself, so the free-endpoint line cannot drift from what it enforces.
+import { TRY_DAILY_LIMIT, TRY_ANON_DAILY_LIMIT } from "./try-route";
 
 // ------------------------------------------------------------------
 // Config
@@ -104,7 +106,7 @@ The gate audits the internal logic of what you submitted. It does not predict wh
 
 ## Free endpoint
 
-- [POST /try/verdict](${HOST}/try/verdict): The same audit, unpaid and unattested, 5 per wallet per UTC day. Body: {"kind":"pm"|"perp","intent":{...},"address":"0x...","day":"YYYY-MM-DD","signature":"0x..."}. The signature is EIP-191 over the exact text served by [GET /try/quota](${HOST}/try/quota?address=0x...) (address, UTC day, sha256 of the rendered intent); no funds move. The response carries the paid route's offer. Browser flow: https://djzs.ai/try
+- [POST /try/verdict](${HOST}/try/verdict): The same audit, unpaid and unattested; no funds move. Two ways to call it. Anon: a 32-character lowercase hex id you generate once and keep, ${TRY_ANON_DAILY_LIMIT} per id per UTC day, body {"kind":"pm"|"perp","intent":{...},"anon":"<id>"}. Wallet: ${TRY_DAILY_LIMIT} per wallet per UTC day, body {"kind":"pm"|"perp","intent":{...},"address":"0x...","day":"YYYY-MM-DD","signature":"0x..."}, where the signature is EIP-191 over the exact text served by [GET /try/quota](${HOST}/try/quota?address=0x...) (address, UTC day, sha256 of the rendered intent). A global daily cap applies to all callers. The response carries the paid route's offer. Browser flow: https://djzs.ai/try
 
 ## Discovery
 
@@ -292,7 +294,7 @@ function agentCard(): unknown {
         id: "verify_pm_trade",
         name: "Verify prediction-market trade intent",
         description:
-          "Deterministic adversarial audit of one prediction-market trade intent. Returns PASS, WAIT, or FAIL with risk score, defect flags, and an on-chain Proof-of-Logic receipt. Out-of-scope submissions are refused without charge.",
+          "Pre-trade check for a Polymarket or Kalshi bet that audits the REASON behind it, not the odds. Flags odds with no source and a bet with no condition that would prove it wrong. Returns PASS/WAIT/FAIL, a risk score and the reasons, with an on-chain receipt on Base. Out-of-scope requests refused without charge. Audit, not advice.",
         tags: ["audit", "prediction-markets", "trading", "verification", "x402"],
         examples: [
           'POST {"intent":{"market":"KXBTC-26AUG29-T70000","side":"YES","thesis":"BTC closes above 70k by Aug 29 on ETF inflow continuation","probability_basis":"Kalshi mid 0.41 vs model 0.55, 2026-08-19T14:00Z","size_usd":250,"bounds":{"max_loss_usd":250,"exit_condition":"daily close below 66000"}}}',
@@ -302,7 +304,7 @@ function agentCard(): unknown {
         id: "verify_perp_trade",
         name: "Verify perpetual or spot trade intent",
         description:
-          "Deterministic adversarial audit of one perpetual or spot trade intent: direction, size, leverage, entry, stop, target, venue, and the reason. Returns PASS, WAIT, or FAIL with risk score, defect flags (DJZS-LF-v1.2), and an on-chain Proof-of-Logic receipt. A position with no thesis FAILS (DJZS-S01); an unbounded position FAILS (DJZS-X01). Prediction-market bets are refused without charge.",
+          "Pre-trade check for AI trading agents that audits the REASON for a perp or spot trade, not the market. A bounded position with no reason FAILS (S01). A position with no stop and no invalidation FAILS (X01). Returns PASS/WAIT/FAIL, a risk score and the reasons, with an on-chain receipt on Base. Run it alongside any slippage, funding or token-safety check. Prediction-market bets refused without charge. Audit, not advice.",
         tags: ["audit", "perpetuals", "spot", "trading", "verification", "x402"],
         examples: [
           'POST {"intent":{"instrument":"BTC-PERP","side":"LONG","leverage":5,"entry":78900,"stop_loss":76200,"take_profit":83000,"size_usd":3000,"venue":"Binance","thesis":"Funding reset to 2% after the weekend flush; 80K held on the daily close; ETF inflows resumed. Invalidation: daily close below 76,200. Oracle: Binance mark price."}}',
