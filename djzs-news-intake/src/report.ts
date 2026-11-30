@@ -19,7 +19,7 @@ export const TRIAL_RULE = Object.freeze({
   claims_min: 7,
   latency_median_max_minutes: 10,
   claims_counted_when: [
-    "a packet on a post first seen inside the window, not withdrawn, that carries a verbatim falsifier or names a venue, and that every comparison source was checked for and did not have",
+    "a packet on a post first seen inside the window, not withdrawn, that carries a verbatim falsifier or a venue tie that binds (the claim names a level or a date, and a Kalshi or Polymarket ref resolves on the venue), and that every comparison source was checked for and did not have",
     "counted once per story: packets on posts the DJZS-NEWS rules group into one story are one claim, and a packet on a post the rules have not processed yet keeps the grade INCOMPLETE",
     "filed before filing closes, 24 hours after the window does, so the last day's posts can reach one daily scan; the grade is final only once filing has closed",
   ],

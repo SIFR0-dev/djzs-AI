@@ -122,7 +122,7 @@ app.post("/api/packets", async (c) => {
 
 app.get("/api/packets", async (c) => {
   const rows = await c.env.DB.prepare(
-    `SELECT k.id, k.post_id, k.filed_at, k.state, k.counted, k.missed_by_all, k.claim_quote, k.falsifier_quote, k.horizon_quote, k.venue_ref, k.quote_source, k.source_url, k.checks, k.note, k.packet_sha256, k.withdrawn_at, k.withdrawn_reason, p.title, p.original_url
+    `SELECT k.id, k.post_id, k.filed_at, k.state, k.counted, k.missed_by_all, k.claim_quote, k.falsifier_quote, k.horizon_quote, k.venue_ref, k.quote_source, k.source_url, k.checks, k.note, k.packet_sha256, k.venue_check, k.withdrawn_at, k.withdrawn_reason, p.title, p.original_url
      FROM packets k JOIN posts p ON p.id = k.post_id ORDER BY k.id DESC LIMIT ?1`,
   )
     .bind(intParam(c.req.query("limit"), 100, 1, 500))

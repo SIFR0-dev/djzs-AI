@@ -5,12 +5,15 @@
  * the query, 401 on a wrong token, and `next`/`previous` that ECHO THE FULL REQUEST URL, TOKEN INCLUDED.
  * That echo is the reason the Worker redacts every body before storing it, so the mock must reproduce it.
  *
- * Control: POST /__scenario {token, plan, pages: {"1": [...items], "2": [...]}, queue: [{status, body, contentType, retryAfter}]}
+ * Control: POST /__scenario {token, plan, pages: {"1": [...items], "2": [...]}, queue: [{status, body, contentType, retryAfter}],
+ *          kalshi: [tickers that exist], polymarket: [slugs or condition ids with an open market]}
+ * Venue lookups (/kalshi/markets/:ticker, /gamma/markets?slug=|condition_ids=) stand in for the public endpoints the
+ * packet gate checks a venue_ref against; they are not CryptoPanic requests, so /__stats does not count them.
  *          GET /__stats → {requests, log}
  */
 import http from "node:http";
 
-let state = { token: "", plan: "growth_weekly", pages: {}, queue: [] };
+let state = { token: "", plan: "growth_weekly", pages: {}, queue: [], kalshi: [], polymarket: [] };
 let log = [];
 
 export function startMock(port) {
@@ -27,6 +30,17 @@ export function startMock(port) {
     if (url.pathname === "/__stats") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ requests: log.length, log }));
       return;
+    }
+    const json = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+    const km = /^\/kalshi\/markets\/([^/]+)$/.exec(url.pathname);
+    if (km) {
+      const t = decodeURIComponent(km[1]).toUpperCase();
+      const hit = state.kalshi.find((x) => x.toUpperCase() === t);
+      return hit ? json(200, { market: { ticker: hit, title: `Synthetic ${hit}`, status: "active" } }) : json(404, { error: { code: "not_found" } });
+    }
+    if (url.pathname === "/gamma/markets") {
+      const id = url.searchParams.get("slug") ?? url.searchParams.get("condition_ids");
+      return json(200, state.polymarket.includes(id) ? [{ slug: id, question: `Synthetic ${id}?`, active: true }] : []);
     }
     const m = /^\/api\/([a-z_]+)\/v2\/posts\/$/.exec(url.pathname);
     log.push({ at: new Date().toISOString(), path: url.pathname, page: url.searchParams.get("page") ?? "1", params: [...url.searchParams.keys()].sort() });

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { ConfigError, readConfig } from "../src/config";
 import { fetchPage, normalizeItem, parseEnvelope, parseRetryAfter, postsUrl } from "../src/cryptopanic";
-import { evaluatePacket, missedByAll, packetState, quoteIn, validatePacket } from "../src/packets";
+import { claimHasTerms, evaluatePacket, missedByAll, packetState, quoteIn, resolveVenue, validatePacket } from "../src/packets";
 import { afterPage } from "../src/pull";
 import { gradePackets, latencyForGrade, TRIAL_RULE, type GradePacket } from "../src/report";
 import { features, filterTickers, isShouty, NEWS_RULE_VERSION, StoryWindow, tokenize } from "../src/rules";
@@ -53,9 +53,11 @@ await t("config: trial-safe defaults", () => {
   assert.equal(cfg.maxPages, 3);
   assert.equal(cfg.paused, false);
   assert.deepEqual(cfg.compareSources, ["surf_news", "youtube_intake"]);
+  assert.equal(cfg.kalshiBase, "https://api.elections.kalshi.com/trade-api/v2");
+  assert.equal(cfg.polymarketBase, "https://gamma-api.polymarket.com");
 });
 await t("config: malformed values stop the Worker instead of falling back", () => {
-  for (const bad of [{ QUOTA_CALLS: "lots" }, { QUOTA_WINDOW_DAYS: "0" }, { CP_PLAN: "pro" }, { CP_PLAN: "developer" }, { PAUSED: "yes" }, { CP_BASE: "http://cryptopanic.com/api" }, { COMPARE_SOURCES: "Surf News" }]) {
+  for (const bad of [{ QUOTA_CALLS: "lots" }, { QUOTA_WINDOW_DAYS: "0" }, { CP_PLAN: "pro" }, { CP_PLAN: "developer" }, { PAUSED: "yes" }, { CP_BASE: "http://cryptopanic.com/api" }, { KALSHI_BASE: "http://api.elections.kalshi.com/trade-api/v2" }, { COMPARE_SOURCES: "Surf News" }]) {
     assert.throws(() => readConfig(env(bad)), ConfigError, JSON.stringify(bad));
   }
   assert.equal(readConfig(env({ CP_BASE: "http://127.0.0.1:8788/api" })).base, "http://127.0.0.1:8788/api");
@@ -275,7 +277,38 @@ await t("packet counting: an unchecked source is never a miss", () => {
   assert.equal(missedByAll([c("surf_news", false)], cfg.compareSources), false);
   assert.equal(missedByAll([c("surf_news", false), c("youtube_intake", true)], cfg.compareSources), false);
   assert.equal(missedByAll([c("surf_news", false), c("youtube_intake", false)], cfg.compareSources), true);
-  assert.equal(packetState({ falsifier_quote: null, venue_ref: "kalshi:KXFOO-26DEC" }), "VENUE_TIED");
+  assert.equal(packetState({ falsifier_quote: null, venue_ref: "kalshi:KXFOO-26DEC", claim_quote: "BTC will close the year above $100K" }), "VENUE_TIED");
+});
+await t("venue tie: the claim must carry a level or a date a venue can settle", () => {
+  assert.ok(claimHasTerms("Bitcoin will reclaim $70K by Friday") && claimHasTerms("odds of a cut rise to 40%") && claimHasTerms("approval before Q2"));
+  assert.ok(!claimHasTerms("founder considers lawsuit over portrayal"));
+  assert.equal(packetState({ falsifier_quote: null, venue_ref: "series:coinbase:BTC-USD:daily-close", claim_quote: "founder considers lawsuit over portrayal" }), "WAIT");
+  assert.equal(packetState({ falsifier_quote: "should not be revisited", venue_ref: null, claim_quote: "41K should not be revisited" }), "GRADEABLE");
+});
+await t("venue lookup: Kalshi and Polymarket refs resolve or refuse; series refs are not looked up", async () => {
+  const respond = (status: number, body: unknown): typeof fetch => async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const urls: string[] = [];
+  const spy = (f: typeof fetch): typeof fetch => async (u, i) => (urls.push(String(u)), f(u, i));
+  const ok = await resolveVenue("kalshi:KXFEDDECISION-26DEC-H25", cfg, now, spy(respond(200, { market: { ticker: "KXFEDDECISION-26DEC-H25", title: "Fed hikes 25", status: "active" } })));
+  assert.ok(ok?.ok && ok.check.title === "Fed hikes 25" && ok.check.market_status === "active");
+  assert.equal(urls.at(-1), "https://api.elections.kalshi.com/trade-api/v2/markets/KXFEDDECISION-26DEC-H25");
+  const unknown = await resolveVenue("kalshi:KXFEDDECISION-26DEC", cfg, now, respond(404, { error: "not found" }));
+  assert.ok(unknown && !unknown.ok && unknown.status === 422);
+  const down = await resolveVenue("kalshi:KXA-26DEC", cfg, now, respond(502, {}));
+  assert.ok(down && !down.ok && down.status === 503, "a venue that does not answer files nothing");
+  const thrown = await resolveVenue("kalshi:KXA-26DEC", cfg, now, async () => { throw new Error("connect ECONNREFUSED"); });
+  assert.ok(thrown && !thrown.ok && thrown.status === 503);
+  const wrong = await resolveVenue("kalshi:KXA-26DEC", cfg, now, respond(200, { market: { ticker: "KXB-26DEC" } }));
+  assert.ok(wrong && !wrong.ok && wrong.status === 503, "an answer about another market is not a lookup");
+  const poly = await resolveVenue("polymarket:fed-cut-in-december", cfg, now, spy(respond(200, [{ question: "Fed cut in December?", active: true }])));
+  assert.ok(poly?.ok && poly.check.title === "Fed cut in December?");
+  assert.equal(urls.at(-1), "https://gamma-api.polymarket.com/markets?slug=fed-cut-in-december");
+  const cid = `0x${"ab".repeat(32)}`;
+  await resolveVenue(`polymarket:${cid}`, cfg, now, spy(respond(200, [{ question: "q" }])));
+  assert.equal(urls.at(-1), `https://gamma-api.polymarket.com/markets?condition_ids=${cid}`);
+  const none = await resolveVenue("polymarket:no-such-market", cfg, now, respond(200, []));
+  assert.ok(none && !none.ok && none.status === 422);
+  assert.equal(await resolveVenue("series:coinbase:BTC-USD:daily-close", cfg, now, respond(500, {})), null);
 });
 
 // ── the trial grade (DJZS-NEWS-TRIAL-v1.1) ──────────────────────────────────────

@@ -18,7 +18,7 @@ The plans page says 600 a week and the overview page says 600 a month. Either wa
 
 A claim **counts** when it meets every condition below. Each one is a line of `TRIAL_RULE` in `src/report.ts`:
 - its packet quotes the feed verbatim;
-- it carries a verbatim falsifier or names a venue;
+- it carries a verbatim falsifier, or names a venue and the claim itself carries a level or a date;
 - every comparison source in `COMPARE_SOURCES` was checked after the post appeared and did not have it, and each check names its query and, for a miss, its record;
 - it counts once per story: seven outlets carrying one headline are one claim. A packet on a post the rules have not processed yet keeps the grade unfinished until `derive` runs;
 - it was filed before filing closes, 24 hours after the window does.
@@ -126,7 +126,8 @@ node scripts/intake.mjs packet claim.json
 How the gate works:
 - Every quote must appear verbatim in the stored feed text. With `"quote_source": "article"`, it must appear in a `source_text` you supply from the post's own URL (same host).
 - Every check names its `query`. A miss (`found: false`) also names its `ref`, where the record of the search is: for Surf, the ledger row the tape client wrote, `tests/q3/tape/ledger/<date>.json@<at>`. A check dated before this intake first saw the post, or after the filing, is refused (two minutes of clock skew allowed).
-- No falsifier means the packet is `WAIT`. It is incomplete, not broken, and it does not count.
+- A venue tie counts only when the claim quote carries a level (`$70K`, `5%`) or a date (`by Friday`, `before Q2`). A `kalshi:` or `polymarket:` ref is looked up when you file, the way Q3's Phase A does: a ticker Kalshi does not know, or a slug with no open Polymarket market, is refused; if the venue does not answer, nothing is filed and you file again. A `series:` ref is not looked up: the claim's own level or date is what binds it.
+- No falsifier and no venue tie with terms means the packet is `WAIT`. It is incomplete, not broken, and it does not count.
 - A duplicate is refused.
 - A wrong packet is withdrawn, not deleted: `withdraw ID --reason "…"`.
 

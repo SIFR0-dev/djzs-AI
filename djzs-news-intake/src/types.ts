@@ -16,6 +16,8 @@ export interface Env {
   RETRY_DELAY_MS?: string;
   PAUSED?: string;
   COMPARE_SOURCES?: string;
+  KALSHI_BASE?: string;
+  POLYMARKET_BASE?: string;
 }
 
 export interface Instrument {

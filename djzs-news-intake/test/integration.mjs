@@ -52,7 +52,7 @@ let devLog = "";
 const dev = spawn(
   wrangler,
   ["dev", "--local", "--test-scheduled", "--ip", "127.0.0.1", "--port", String(DEV_PORT), "--persist-to", state, "--show-interactive-dev-session=false",
-    "--var", `CP_BASE:${M}/api`, "--var", "PAGE_DELAY_MS:0", "--var", "RETRY_DELAY_MS:0", "--var", "DAILY_CALL_CAP:12"],
+    "--var", `CP_BASE:${M}/api`, "--var", `KALSHI_BASE:${M}/kalshi`, "--var", `POLYMARKET_BASE:${M}/gamma`, "--var", "PAGE_DELAY_MS:0", "--var", "RETRY_DELAY_MS:0", "--var", "DAILY_CALL_CAP:12"],
   { cwd: work, env: childEnv },
 );
 dev.stdout.on("data", (d) => (devLog += d));
@@ -107,6 +107,8 @@ const special = {
   140: { title: "Crypto exchange founder weighs lawsuit against streaming drama over portrayal" },
   141: { title: "JUST IN: Crypto exchange founder considers lawsuit over streaming drama portrayal" },
   142: { title: "Streaming drama portrayal angers crypto exchange founder, lawyers consulted" },
+  133: { title: "Analyst says Bitcoin will reclaim $90K by Friday" },
+  134: { title: "Report: Bitcoin could hit $150K before year-end" },
   145: { title: "Regional water utility reports pipe repairs downtown" },
 };
 
@@ -212,16 +214,24 @@ try {
   check("packet: duplicate → 409", (await api("/api/packets", { method: "POST", body: { post_id: 118, claim_quote: "if this low holds then 41K should not be revisited" } })).status === 409);
   check("packet: words not in the source → 422", (await api("/api/packets", { method: "POST", body: { post_id: 118, claim_quote: "41K will hold for the rest of the year" } })).status === 422);
   check("packet: unknown post → 404", (await api("/api/packets", { method: "POST", body: { post_id: 999999, claim_quote: "anything at all here" } })).status === 404);
+  await scenario({ kalshi: ["KXTEST-26DEC"], polymarket: ["synthetic-fed-cut"] });
   const p2 = await api("/api/packets", { method: "POST", body: { post_id: 141, claim_quote: "Crypto exchange founder considers lawsuit", venue_ref: "kalshi:KXTEST-26DEC", checks: [both[0]] } });
-  check("packet: venue named but one source unchecked → not counted", p2.status === 201 && p2.json.state === "VENUE_TIED" && p2.json.counted === false, p2.text);
+  check("packet: venue named but the claim carries no level or date → WAIT", p2.status === 201 && p2.json.state === "WAIT" && p2.json.counted === false && p2.json.venue_check?.venue === "kalshi", p2.text);
   check("packet: withdraw once", (await api(`/api/packets/${p2.json.id}/withdraw`, { method: "POST", body: { reason: "test withdrawal" } })).status === 200);
   check("packet: withdraw twice → 404", (await api(`/api/packets/${p2.json.id}/withdraw`, { method: "POST", body: { reason: "again" } })).status === 404);
+  const p3 = await api("/api/packets", { method: "POST", body: { post_id: 133, claim_quote: "Bitcoin will reclaim $90K by Friday", venue_ref: "kalshi:KXTEST-26DEC", checks: both } });
+  check("packet: a resolved Kalshi tie on a claim with a level and a date → VENUE_TIED, counted", p3.status === 201 && p3.json.state === "VENUE_TIED" && p3.json.counted === true && p3.json.venue_check?.title === "Synthetic KXTEST-26DEC", p3.text);
+  const nope = await api("/api/packets", { method: "POST", body: { post_id: 142, claim_quote: "crypto exchange founder", venue_ref: "kalshi:KXNOPE-26DEC", checks: both } });
+  check("packet: a Kalshi ticker the venue does not know → 422, nothing filed", nope.status === 422 && /does not resolve on Kalshi/.test(nope.text), nope.text);
+  check("packet: a Polymarket slug with no open market → 422", (await api("/api/packets", { method: "POST", body: { post_id: 134, claim_quote: "Bitcoin could hit $150K before year-end", venue_ref: "polymarket:no-such-market", checks: both } })).status === 422);
+  const p4 = await api("/api/packets", { method: "POST", body: { post_id: 134, claim_quote: "Bitcoin could hit $150K before year-end", venue_ref: "polymarket:synthetic-fed-cut", checks: [both[0]] } });
+  check("packet: a resolved Polymarket tie with one source unchecked → VENUE_TIED, not counted", p4.status === 201 && p4.json.state === "VENUE_TIED" && p4.json.counted === false && p4.json.venue_check?.venue === "polymarket", p4.text);
 
   // report
   const rep = (await api("/api/report")).json;
   check("report: window open, verdict INCOMPLETE", rep.window.complete === false && rep.verdict.result === "INCOMPLETE", JSON.stringify(rep.verdict));
   check("report: median ingest lag 3 min from the mock's created_at", rep.verdict.latency.median_minutes === 3, JSON.stringify(rep.latency_minutes.ingest_lag));
-  check("report: one counted claim, withdrawn packet excluded", rep.packets.counted === 1 && rep.packets.withdrawn === 1 && rep.verdict.claims.counted === 1, JSON.stringify(rep.packets));
+  check("report: two counted claims, one per story, withdrawn packet excluded", rep.packets.counted === 2 && rep.packets.withdrawn === 1 && rep.verdict.claims.counted === 2, JSON.stringify(rep.packets));
   check("report: 12 calls, 2 runs left a gap open", rep.calls.total === 12 && rep.coverage.runs_with_gap_open === 2, JSON.stringify({ calls: rep.calls, cov: rep.coverage }));
   const future = (await api(`/api/report?from=${encodeURIComponent(new Date(T0 - 10 * 86_400_000).toISOString())}&to=${encodeURIComponent(new Date(T0 - 25 * 3_600_000).toISOString())}`)).json;
   check("report: a window whose filing has closed grades PASS/FAIL, never INCOMPLETE", future.window.complete === true && ["PASS", "FAIL"].includes(future.verdict.result), JSON.stringify(future.verdict));
@@ -235,7 +245,7 @@ try {
   const cv = cli("verify-pull", String(okCall.id));
   check("cli verify-pull re-hashes the receipt", cv.status === 0 && cv.stdout.startsWith("OK"), cv.stdout + cv.stderr);
   const cr = cli("report");
-  check("cli report leads with the plain verdict", cr.status === 0 && cr.stdout.startsWith("INCOMPLETE: So far: 1 counted claims"), cr.stdout.slice(0, 200));
+  check("cli report leads with the plain verdict", cr.status === 0 && cr.stdout.startsWith("INCOMPLETE: So far: 2 counted claims"), cr.stdout.slice(0, 200));
   const csvOut = join(work, "out.csv");
   const ce = cli("export", "--csv", "--out", csvOut);
   check("cli export writes the CSV it was asked for", ce.status === 0 && readFileSync(csvOut, "utf8").trim().split("\n").length === 136, ce.stderr);

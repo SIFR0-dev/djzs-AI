@@ -137,9 +137,9 @@ export const VENUE_PATTERNS: [string, RegExp][] = [
   ["election", /\b(election|primary|ballot)\b/i],
 ];
 
-const DEADLINE =
+export const DEADLINE =
   /\b(by|before|until|within|no later than|through)\s+(the\s+)?(end of\s+)?(\d{4}|q[1-4]|(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*|year[- ]end|eoy|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|next (week|month|year|quarter)|\d+\s+(hours?|days?|weeks?|months?|years?))\b|\bover the next \d+\s+(hours?|days?|weeks?)\b|\bon (monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
-const LEVEL = /\$\s?\d[\d,]*(\.\d+)?\s?(k|m|b|t|bn|million|billion|trillion)?\b|\b\d+(\.\d+)?\s?%/i;
+export const LEVEL = /\$\s?\d[\d,]*(\.\d+)?\s?(k|m|b|t|bn|million|billion|trillion)?\b|\b\d+(\.\d+)?\s?%/i;
 
 // ── grouping tokens ──────────────────────────────────────────────────────────
 const HYPE_PREFIX =

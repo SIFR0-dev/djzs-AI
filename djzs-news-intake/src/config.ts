@@ -20,9 +20,26 @@ export interface Config {
   paused: boolean;
   /** Sources a packet must be checked against before it counts toward the trial (report.ts). */
   compareSources: string[];
+  /** Venue lookups for a packet's venue_ref (packets.ts): the public endpoints Q3's Phase A uses. */
+  kalshiBase: string;
+  polymarketBase: string;
 }
 
 export class ConfigError extends Error {}
+
+/** An https base URL with no trailing slash; plain http only for a localhost mock. */
+function baseUrl(v: string | undefined, dflt: string, name: string): string {
+  const base = (v ?? dflt).replace(/\/+$/, "");
+  let u: URL;
+  try {
+    u = new URL(base);
+  } catch {
+    throw new ConfigError(`${name} is not a URL`);
+  }
+  const local = u.hostname === "127.0.0.1" || u.hostname === "localhost";
+  if (u.protocol !== "https:" && !(local && u.protocol === "http:")) throw new ConfigError(`${name} must be https (plain http is allowed only for a localhost mock)`);
+  return base;
+}
 
 function int(v: string | undefined, dflt: number, min: number, max: number, name: string): number {
   if (v === undefined || v === "") return dflt;
@@ -36,15 +53,9 @@ function int(v: string | undefined, dflt: number, min: number, max: number, name
  * rather than falling back, so a typo in wrangler.toml stops the Worker instead of overspending.
  */
 export function readConfig(env: Env): Config {
-  const base = (env.CP_BASE ?? "https://cryptopanic.com/api").replace(/\/+$/, "");
-  let u: URL;
-  try {
-    u = new URL(base);
-  } catch {
-    throw new ConfigError("CP_BASE is not a URL");
-  }
-  const local = u.hostname === "127.0.0.1" || u.hostname === "localhost";
-  if (u.protocol !== "https:" && !(local && u.protocol === "http:")) throw new ConfigError("CP_BASE must be https (plain http is allowed only for a localhost mock)");
+  const base = baseUrl(env.CP_BASE, "https://cryptopanic.com/api", "CP_BASE");
+  const kalshiBase = baseUrl(env.KALSHI_BASE, "https://api.elections.kalshi.com/trade-api/v2", "KALSHI_BASE");
+  const polymarketBase = baseUrl(env.POLYMARKET_BASE, "https://gamma-api.polymarket.com", "POLYMARKET_BASE");
 
   const plan = (env.CP_PLAN ?? "growth_weekly") as Plan;
   if (!PLANS.includes(plan)) throw new ConfigError(`CP_PLAN must be one of ${PLANS.join(", ")}`);
@@ -70,5 +81,7 @@ export function readConfig(env: Env): Config {
     retryDelayMs: int(env.RETRY_DELAY_MS, 5000, 0, 15_000, "RETRY_DELAY_MS"),
     paused: paused === "true",
     compareSources,
+    kalshiBase,
+    polymarketBase,
   };
 }

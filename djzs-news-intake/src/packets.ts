@@ -7,14 +7,20 @@
  *   2. every quote (claim, falsifier, horizon) is verbatim in the source: the feed text this Worker
  *      stored (title + description), or, for quote_source "article", the passage the seat supplies from
  *      the post's own original URL (same host). Typographic quotes and whitespace are folded; nothing else;
- *   3. state: GRADEABLE when a verbatim falsifier is present, VENUE_TIED when a venue is named, else WAIT.
- *      A claim with no falsifier is WAIT, never FAIL (2026-09-17 pre-screen ruling): incomplete, not broken;
- *   4. it COUNTS toward the trial only if it is GRADEABLE or VENUE_TIED and every comparison source was
+ *   3. every check names its query, a miss names its record, and no check predates the post or the filing;
+ *   4. state: GRADEABLE when a verbatim falsifier is present; VENUE_TIED when a venue is named AND the claim
+ *      itself carries a level or a date a venue can settle; else WAIT. A claim with neither is WAIT, never
+ *      FAIL (2026-09-17 pre-screen ruling): incomplete, not broken;
+ *   5. a kalshi: or polymarket: venue_ref must resolve on the venue when filed, the lookup Q3's Phase A runs
+ *      (tests/q3/q3-log.ts). A ref the venue does not know is refused; a venue that does not answer files
+ *      nothing. A series: ref is not looked up: the claim's own level or date is what binds it;
+ *   6. it COUNTS toward the trial only if it is GRADEABLE or VENUE_TIED and every comparison source was
  *      checked and did not have it. An unchecked source is never read as a miss.
  * Packets are append-only. A wrong one is withdrawn with a reason; its row and hash stay.
  */
 import type { Config } from "./config";
-import { NEWS_RULE_VERSION, normText } from "./rules";
+import { USER_AGENT } from "./cryptopanic";
+import { DEADLINE, LEVEL, NEWS_RULE_VERSION, normText } from "./rules";
 import { canonical, isoOrNull, sha256Hex } from "./util";
 
 export const PACKET_RULE_VERSION = "DJZS-NEWS-PKT-v1.1";
@@ -147,8 +153,68 @@ export function validatePacket(body: unknown, cfg: Config, now: Date): { ok: tru
 
 export type PacketState = "GRADEABLE" | "VENUE_TIED" | "WAIT";
 
-export function packetState(input: Pick<PacketInput, "falsifier_quote" | "venue_ref">): PacketState {
-  return input.falsifier_quote ? "GRADEABLE" : input.venue_ref ? "VENUE_TIED" : "WAIT";
+/** A venue can only settle a claim that states terms: a level ($70K, 5%) or a date (by Friday, before Q2). */
+export function claimHasTerms(claim: string): boolean {
+  const t = normText(claim);
+  return LEVEL.test(t) || DEADLINE.test(t);
+}
+
+export function packetState(input: Pick<PacketInput, "falsifier_quote" | "venue_ref" | "claim_quote">): PacketState {
+  if (input.falsifier_quote) return "GRADEABLE";
+  return input.venue_ref && claimHasTerms(input.claim_quote) ? "VENUE_TIED" : "WAIT";
+}
+
+export interface VenueCheck {
+  venue: "kalshi" | "polymarket";
+  id: string;
+  http_status: number;
+  title: string | null;
+  market_status: string | null;
+  checked_at: string;
+}
+
+const POLY_CONDITION_ID = /^0x[0-9a-f]{64}$/i;
+
+/**
+ * Look a kalshi: or polymarket: venue_ref up on the venue, as Q3's Phase A does. null for a series: ref,
+ * which is not looked up. A venue that does not know the ref refuses the packet (422); a venue that does
+ * not answer files nothing (503), because an unchecked ref must never count.
+ */
+export async function resolveVenue(ref: string, cfg: Config, now: Date, fetcher: typeof fetch = fetch): Promise<{ ok: true; check: VenueCheck } | { ok: false; status: 422 | 503; error: string } | null> {
+  const m = /^(kalshi|polymarket):(.+)$/.exec(ref);
+  if (!m) return null;
+  const venue = m[1] as "kalshi" | "polymarket";
+  const id = m[2];
+  const url =
+    venue === "kalshi"
+      ? `${cfg.kalshiBase}/markets/${encodeURIComponent(id)}`
+      : `${cfg.polymarketBase}/markets?${POLY_CONDITION_ID.test(id) ? "condition_ids" : "slug"}=${encodeURIComponent(id)}`;
+  const name = venue === "kalshi" ? "Kalshi" : "Polymarket";
+  const unavailable = (why: string) => ({ ok: false as const, status: 503 as const, error: `${name} lookup ${why}; nothing was filed, file again` });
+  let res: Response;
+  let body: unknown;
+  try {
+    res = await fetcher(url, { headers: { accept: "application/json", "user-agent": USER_AGENT }, signal: AbortSignal.timeout(8000) });
+    body = res.ok ? await res.json() : null;
+  } catch (e) {
+    return unavailable(`failed (${String(e).slice(0, 120)})`);
+  }
+  const checked = (title: unknown, status: unknown): { ok: true; check: VenueCheck } => ({
+    ok: true,
+    check: { venue, id, http_status: res.status, title: typeof title === "string" ? title : null, market_status: typeof status === "string" ? status : null, checked_at: now.toISOString() },
+  });
+  if (venue === "kalshi") {
+    if (res.status === 404) return { ok: false, status: 422, error: `venue_ref ${ref} does not resolve on Kalshi (check the strike suffix, e.g. -H25)` };
+    if (!res.ok) return unavailable(`answered HTTP ${res.status}`);
+    const mk = (body as { market?: { ticker?: unknown; title?: unknown; status?: unknown } } | null)?.market;
+    if (typeof mk?.ticker !== "string" || mk.ticker.toUpperCase() !== id.toUpperCase()) return unavailable("answered without naming the market");
+    return checked(mk.title, mk.status);
+  }
+  if (!res.ok) return unavailable(`answered HTTP ${res.status}`);
+  if (!Array.isArray(body)) return unavailable("answered with something other than a list");
+  if (!body.length) return { ok: false, status: 422, error: `venue_ref ${ref} does not resolve on Polymarket (no open market has that slug or condition id)` };
+  const first = body[0] as { question?: unknown; active?: unknown };
+  return checked(first?.question, first?.active === true ? "active" : null);
 }
 
 export function missedByAll(checks: PacketCheck[], compareSources: string[]): boolean {
@@ -192,7 +258,7 @@ export function evaluatePacket(input: PacketInput, post: PostForPacket, compareS
   return { ok: true, state, missed_by_all: missed, counted: state !== "WAIT" && missed };
 }
 
-export async function createPacket(db: D1Database, cfg: Config, body: unknown, now: Date): Promise<{ status: number; body: Record<string, unknown> }> {
+export async function createPacket(db: D1Database, cfg: Config, body: unknown, now: Date, fetcher: typeof fetch = fetch): Promise<{ status: number; body: Record<string, unknown> }> {
   const v = validatePacket(body, cfg, now);
   if (!v.ok) return { status: 400, body: { error: "invalid", details: v.errors } };
   const input = v.input;
@@ -200,6 +266,12 @@ export async function createPacket(db: D1Database, cfg: Config, body: unknown, n
   if (!post) return { status: 404, body: { error: "post not found in this intake", post_id: input.post_id } };
   const ev = evaluatePacket(input, post, cfg.compareSources, now);
   if (!ev.ok) return { status: 422, body: { error: "packet gate refused", details: ev.errors } };
+  let venueCheck: VenueCheck | null = null;
+  if (input.venue_ref) {
+    const vr = await resolveVenue(input.venue_ref, cfg, now, fetcher);
+    if (vr && !vr.ok) return { status: vr.status, body: { error: vr.error } };
+    venueCheck = vr?.check ?? null;
+  }
 
   const filedAt = now.toISOString();
   const sourceTextSha = input.source_text ? await sha256Hex(input.source_text) : null;
@@ -212,6 +284,7 @@ export async function createPacket(db: D1Database, cfg: Config, body: unknown, n
     falsifier_quote: input.falsifier_quote,
     horizon_quote: input.horizon_quote,
     venue_ref: input.venue_ref,
+    venue_check: venueCheck,
     quote_source: input.quote_source,
     source_url: input.source_url,
     source_text_sha256: sourceTextSha,
@@ -223,8 +296,8 @@ export async function createPacket(db: D1Database, cfg: Config, body: unknown, n
   try {
     const row = await db
       .prepare(
-        `INSERT INTO packets (post_id, filed_at, rule_version, claim_quote, falsifier_quote, horizon_quote, venue_ref, quote_source, source_url, source_text, source_text_sha256, checks, state, missed_by_all, counted, note, packet_sha256)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) RETURNING id`,
+        `INSERT INTO packets (post_id, filed_at, rule_version, claim_quote, falsifier_quote, horizon_quote, venue_ref, quote_source, source_url, source_text, source_text_sha256, checks, state, missed_by_all, counted, note, packet_sha256, venue_check)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18) RETURNING id`,
       )
       .bind(
         input.post_id,
@@ -244,9 +317,10 @@ export async function createPacket(db: D1Database, cfg: Config, body: unknown, n
         ev.counted ? 1 : 0,
         input.note,
         packetSha,
+        venueCheck ? JSON.stringify(venueCheck) : null,
       )
       .first<{ id: number }>();
-    return { status: 201, body: { id: row?.id, state: ev.state, missed_by_all: ev.missed_by_all, counted: ev.counted, packet_sha256: packetSha, preimage } };
+    return { status: 201, body: { id: row?.id, state: ev.state, missed_by_all: ev.missed_by_all, counted: ev.counted, venue_check: venueCheck, packet_sha256: packetSha, preimage } };
   } catch (e) {
     if (/UNIQUE/i.test(String(e))) return { status: 409, body: { error: "a packet with this post_id and claim_quote already exists" } };
     throw e;

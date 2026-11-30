@@ -33,6 +33,10 @@ PAUSED = "false"
 # What a packet must be checked against before it counts toward the trial. Set before the first pull;
 # do not change it mid-trial (the report states the set it used).
 COMPARE_SOURCES = "surf_news,youtube_intake"
+# Where a packet's kalshi: or polymarket: venue_ref is looked up when it is filed: the same public endpoints
+# Q3's Phase A uses (tests/q3/q3-log.ts). A ref the venue does not know is refused.
+KALSHI_BASE = "https://api.elections.kalshi.com/trade-api/v2"
+POLYMARKET_BASE = "https://gamma-api.polymarket.com"
 
 # SECRETS (never [vars]): CRYPTOPANIC_TOKEN and INTAKE_TOKEN, set with `wrangler secret bulk` from the
 # file scripts/intake.mjs writes. See README.md.
