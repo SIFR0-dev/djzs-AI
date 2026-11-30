@@ -23,7 +23,8 @@ export const TRIAL_RULE = Object.freeze({
     "counted once per story: packets on posts the DJZS-NEWS rules group into one story are one claim, and a packet on a post the rules have not processed yet keeps the grade INCOMPLETE",
     "filed before filing closes, 24 hours after the window does, so the last day's posts can reach one daily scan; the grade is final only once filing has closed",
   ],
-  latency_measured_as: "median of (created_at - published_at), in minutes, over every post first seen inside the window that carries a created_at",
+  latency_measured_as:
+    "median of (created_at - published_at), in minutes, over posts first seen inside the window whose created_at is later than published_at; rows with zero lag (no publish time of their own, so both stamps match) or negative lag (a misdated source) are reported and left out, because they would carry the median whatever the real lag is",
   window_starts_at: "the first accepted page (the first call with outcome ok), unless ?from is given",
 });
 
@@ -83,6 +84,12 @@ export function gradePackets(packets: GradePacket[], compareSources: string[], f
     counted: stories.size,
     counted_story_keys: [...stories].sort((a, b) => a - b),
   };
+}
+
+/** The latency the grade uses: only rows with a publish time of their own (lag > 0). Pure, so it is testable. */
+export function latencyForGrade(lags: number[]): { median: number | null; rows_used: number; rows_left_out: number } {
+  const timed = lags.filter((l) => l > 0);
+  return { median: quantile(timed, 0.5), rows_used: timed.length, rows_left_out: lags.length - timed.length };
 }
 
 const CRON_FIRES_PER_HOUR = 3; // wrangler.toml: "7,27,47 * * * *"
@@ -216,12 +223,13 @@ export async function buildReport(db: D1Database, cfg: Config, now: Date, fromQ?
   const g = gradePackets(packets, cfg.compareSources, filingCloses);
   const counted = g.counted;
 
-  const median = quantile(lag, 0.5);
+  const lat = latencyForGrade(lag);
+  const median = lat.median;
   const claimsPass = counted >= TRIAL_RULE.claims_min;
   const latencyPass = median != null && median <= TRIAL_RULE.latency_median_max_minutes;
   const waitingOnDerive = complete && g.awaiting_derive > 0;
   const result = !complete || waitingOnDerive ? "INCOMPLETE" : claimsPass && latencyPass ? "PASS" : "FAIL";
-  const medTxt = median == null ? "no latency data" : `median ingest lag ${round(median)} min (max ${TRIAL_RULE.latency_median_max_minutes})`;
+  const medTxt = median == null ? "no latency data from timestamped posts" : `median ingest lag ${round(median)} min over timestamped posts (max ${TRIAL_RULE.latency_median_max_minutes})`;
   const claimTxt = `${counted} counted claims, one per story (need ${TRIAL_RULE.claims_min})`;
   const plain = waitingOnDerive
     ? `Not final: ${g.awaiting_derive} packets are on posts the rules have not processed. Run: node scripts/intake.mjs derive, then report again.`
@@ -240,7 +248,7 @@ export async function buildReport(db: D1Database, cfg: Config, now: Date, fromQ?
       result,
       plain,
       claims: { counted, min: TRIAL_RULE.claims_min, pass: claimsPass },
-      latency: { median_minutes: round(median), max_minutes: TRIAL_RULE.latency_median_max_minutes, pass: latencyPass },
+      latency: { median_minutes: round(median), max_minutes: TRIAL_RULE.latency_median_max_minutes, pass: latencyPass, rows_used: lat.rows_used, rows_left_out: lat.rows_left_out },
     },
     calls: { total: callCount, by_outcome: callTotals },
     coverage: {
@@ -253,13 +261,15 @@ export async function buildReport(db: D1Database, cfg: Config, now: Date, fromQ?
     posts: { first_seen_in_window: posts.length, underived, by_source_class: byClass, on_topic: onTopic, promo, on_topic_stories: storyKeys.size, stories_with_2plus_sources: multiSource },
     latency_minutes: {
       ingest_lag: { ...stats(lag), share_exactly_zero: share(zero), share_negative: share(negative), share_over_20: share(over20) },
+      ingest_lag_timestamped: stats(lag.filter((l) => l > 0)),
       ingest_lag_median_by_source_class: Object.fromEntries(Object.entries(lagByClass).map(([k, v]) => [k, round(quantile(v, 0.5))])),
       poll_lag: stats(pollLag),
       end_to_end: stats(endToEnd),
       notes: [
-        "ingest_lag = created_at - published_at: how long CryptoPanic took to list a post. This is the trial's latency measure.",
+        "ingest_lag = created_at - published_at, over every row: how long CryptoPanic took to list a post. The pass rule reads ingest_lag_timestamped, the rows with lag above zero.",
         "poll_lag = first_seen_at - created_at: how long this Worker took to see it, bounded by the 20-minute cron.",
-        "A large share_exactly_zero means many sources carry no publish time of their own and CryptoPanic stamps both the same; read the median with that share beside it.",
+        "share_exactly_zero is the rows left out: sources with no publish time of their own, which CryptoPanic stamps the same twice. Past half, they alone would make the median 0.",
+        "If the feed sorts by publish time, a post CryptoPanic lists late can sort below the post where a run stops and never be seen, so the measured lag leans low; share_over_20 is the indicator.",
       ],
     },
     packets: g,

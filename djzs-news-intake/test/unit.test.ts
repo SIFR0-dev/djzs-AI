@@ -8,7 +8,7 @@ import { ConfigError, readConfig } from "../src/config";
 import { fetchPage, normalizeItem, parseEnvelope, parseRetryAfter, postsUrl } from "../src/cryptopanic";
 import { evaluatePacket, missedByAll, packetState, quoteIn, validatePacket } from "../src/packets";
 import { afterPage } from "../src/pull";
-import { gradePackets, TRIAL_RULE, type GradePacket } from "../src/report";
+import { gradePackets, latencyForGrade, TRIAL_RULE, type GradePacket } from "../src/report";
 import { features, filterTickers, isShouty, NEWS_RULE_VERSION, StoryWindow, tokenize } from "../src/rules";
 import type { Env, Instrument } from "../src/types";
 import { canonical, quantile, redact, safeEqual, sha256Hex } from "../src/util";
@@ -310,6 +310,13 @@ await t("grade: a packet filed when filing has closed does not count; one filed 
   assert.equal(g.filed_after_filing_closed, 1);
   assert.equal(g.counted, 1);
   assert.deepEqual(g.counted_story_keys, [102]);
+});
+await t("grade: zero and negative lags are left out of the latency median", () => {
+  const l = latencyForGrade([...Array(12).fill(0), ...Array(8).fill(45), -3]);
+  assert.equal(l.median, 45, "twelve zero-lag rows no longer carry a 45-minute feed to a 0 median");
+  assert.equal(l.rows_used, 8);
+  assert.equal(l.rows_left_out, 13);
+  assert.equal(latencyForGrade([0, 0]).median, null);
 });
 await t("trial rule version is pinned in code", () => assert.equal(TRIAL_RULE.version, "DJZS-NEWS-TRIAL-v1.1"));
 

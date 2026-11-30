@@ -12,7 +12,7 @@ The Daily Narrative Scan's CryptoPanic intake, built for a one-week trial starti
 | Cadence | cron `7,27,47 * * * *`: 72 calls a day, 504 in 7 days |
 | Budget | hard caps: 590 calls in any 7 days, 90 per UTC day; a refused call is recorded, never made |
 | Paging | page 1 every run; page 2 or 3 only when page 1 holds no post already stored (a gap) |
-| Pass rule | `DJZS-NEWS-TRIAL-v1.1` in `src/report.ts`: **7 or more counted claims, one per story** AND **median ingest lag of 10 minutes or less**, over the 7 days from the first accepted page; packets filed up to 24 hours after that still count |
+| Pass rule | `DJZS-NEWS-TRIAL-v1.1` in `src/report.ts`: **7 or more counted claims, one per story** AND **median ingest lag of 10 minutes or less, over posts with a publish time of their own**, over the 7 days from the first accepted page; packets filed up to 24 hours after that still count |
 
 The plans page says 600 a week and the overview page says 600 a month. Either way, one week of the cron is 504 calls and the guard stops at 590, so the defaults are safe for the trial week.
 
@@ -143,7 +143,7 @@ The first line is the verdict in plain words. The JSON below it shows the parts:
 - calls used;
 - runs that left a gap;
 - posts by source class;
-- ingest-lag median, quartiles, and the share of exactly-zero lags (sources that publish no time of their own);
+- ingest-lag median and quartiles, over every row and over the timestamped rows the grade uses, and the share of exactly-zero lags left out (sources that publish no time of their own);
 - packets.
 
 - **PASS:** move to the monthly Growth plan. Set `QUOTA_CALLS = "2950"`, `QUOTA_WINDOW_DAYS = "30"` and `DAILY_CALL_CAP = "100"` in a PR. Commit to annual only after a quarter.
@@ -170,7 +170,7 @@ Any change to a rule is a version bump. `node scripts/intake.mjs derive --rebuil
 
 ## Known limits
 
-- **Late-sorted posts.** Without `last_pull` (Enterprise only), a run stops at the first post it already has. A post CryptoPanic ingested late, with an old publish time, can sort below that point and be missed. The report's `share_over_20` is the indicator. A missed post can only lower the claim count.
+- **Late-sorted posts.** Without `last_pull` (Enterprise only), a run stops at the first post it already has. A post CryptoPanic ingested late, with an old publish time, can sort below that point and be missed. The report's `share_over_20` is the indicator. A missed post can only lower the claim count, but it biases the measured lag low: the late posts are the slow ones.
 - **Shared egress.** CryptoPanic rate-limits per IP, and Workers share Cloudflare IPs. A 403 or 429 is retried once, then left to the next run.
 - **CPU.** On the Workers Free plan (10 ms CPU), a large gap run's derive pass may be cut. Receipts are written before it starts, and the next run picks it up.
 - **Terms.** CryptoPanic can revoke API access at any time, and its name and branding need approval before use in an app's name or branding.
