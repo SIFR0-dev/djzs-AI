@@ -4,7 +4,7 @@
  *
  * Runs the Worker under `wrangler dev --local` against test/mock-cryptopanic.mjs, drives the cron through
  * /__scheduled, and checks what lands in local D1: paging and gaps, retry and block handling, the budget
- * refusing calls, receipts that re-hash, packets through the quote gate, the day-7 report, a derive
+ * refusing calls, receipts that re-hash, packets through the quote gate, the trial report, a derive
  * rebuild that reproduces the incremental stories, and that the API token appears in NO stored byte and
  * NO log line. Random test tokens only; no network beyond 127.0.0.1; nothing is written to this folder
  * (the Worker runs from a temporary copy, so a real .dev.vars here is never read or touched).
@@ -223,8 +223,8 @@ try {
   check("report: median ingest lag 3 min from the mock's created_at", rep.verdict.latency.median_minutes === 3, JSON.stringify(rep.latency_minutes.ingest_lag));
   check("report: one counted claim, withdrawn packet excluded", rep.packets.counted === 1 && rep.packets.withdrawn === 1 && rep.verdict.claims.counted === 1, JSON.stringify(rep.packets));
   check("report: 12 calls, 2 runs left a gap open", rep.calls.total === 12 && rep.coverage.runs_with_gap_open === 2, JSON.stringify({ calls: rep.calls, cov: rep.coverage }));
-  const future = (await api(`/api/report?from=${encodeURIComponent(new Date(T0 - 10 * 86_400_000).toISOString())}&to=${encodeURIComponent(new Date(T0 - 1).toISOString())}`)).json;
-  check("report: a closed window grades PASS/FAIL, never INCOMPLETE", future.window.complete === true && ["PASS", "FAIL"].includes(future.verdict.result), JSON.stringify(future.verdict));
+  const future = (await api(`/api/report?from=${encodeURIComponent(new Date(T0 - 10 * 86_400_000).toISOString())}&to=${encodeURIComponent(new Date(T0 - 25 * 3_600_000).toISOString())}`)).json;
+  check("report: a window whose filing has closed grades PASS/FAIL, never INCOMPLETE", future.window.complete === true && ["PASS", "FAIL"].includes(future.verdict.result), JSON.stringify(future.verdict));
 
   // the admin client against the same Worker (its own env file, never this folder's)
   const envFile = join(work, "intake.env");

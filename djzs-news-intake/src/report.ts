@@ -1,5 +1,5 @@
 /**
- * The day-7 grade. The rule below was written down on 2026-11-29, before the first pull, and is a
+ * The trial grade (final on day 8, when filing for the 7-day window closes). The rule below was written down on 2026-11-29, before the first pull, and is a
  * constant so that changing it is a visible commit, not a setting someone flips after seeing the data.
  */
 import type { Config } from "./config";
@@ -15,11 +15,13 @@ export const TRIAL_RULE = Object.freeze({
   // in workerd by test/regression-trial.mjs). v1.1 was registered the same day, before the first pull.
   amended_from: "DJZS-NEWS-TRIAL-v1.0",
   window_days: 7,
+  filing_grace_hours: 24,
   claims_min: 7,
   latency_median_max_minutes: 10,
   claims_counted_when: [
     "a packet on a post first seen inside the window, not withdrawn, that carries a verbatim falsifier or names a venue, and that every comparison source was checked for and did not have",
     "counted once per story: packets on posts the DJZS-NEWS rules group into one story are one claim, and a packet on a post the rules have not processed yet keeps the grade INCOMPLETE",
+    "filed before filing closes, 24 hours after the window does, so the last day's posts can reach one daily scan; the grade is final only once filing has closed",
   ],
   latency_measured_as: "median of (created_at - published_at), in minutes, over every post first seen inside the window that carries a created_at",
   window_starts_at: "the first accepted page (the first call with outcome ok), unless ?from is given",
@@ -40,12 +42,13 @@ export interface GradePacket {
  * Count the trial's claims. Pure, so the rule is testable without a database. A story counts once
  * however many outlets carried it: seven echoes of one headline are one claim, not seven.
  */
-export function gradePackets(packets: GradePacket[], compareSources: string[]) {
+export function gradePackets(packets: GradePacket[], compareSources: string[], filingClosesAt: string) {
   let open = 0;
   let withdrawn = 0;
   let unchecked = 0;
   let qualifying = 0;
   let awaitingDerive = 0;
+  let filedLate = 0;
   const byState: Record<string, number> = {};
   const stories = new Set<number>();
   for (const k of packets) {
@@ -55,6 +58,10 @@ export function gradePackets(packets: GradePacket[], compareSources: string[]) {
     }
     open++;
     byState[k.state] = (byState[k.state] ?? 0) + 1;
+    if (k.filed_at >= filingClosesAt) {
+      filedLate++;
+      continue;
+    }
     const checks = JSON.parse(k.checks) as PacketCheck[];
     if (!compareSources.every((s) => checks.some((c) => c.source === s))) unchecked++;
     if (k.state === "WAIT" || !missedByAll(checks, compareSources)) continue;
@@ -70,6 +77,7 @@ export function gradePackets(packets: GradePacket[], compareSources: string[]) {
     withdrawn,
     by_state: byState,
     missing_a_comparison_check: unchecked,
+    filed_after_filing_closed: filedLate,
     qualifying_packets: qualifying,
     awaiting_derive: awaitingDerive,
     counted: stories.size,
@@ -111,8 +119,10 @@ export async function buildReport(db: D1Database, cfg: Config, now: Date, fromQ?
   }
   if (!from) return { trial_rule: TRIAL_RULE, status: "NOT_STARTED", plain: "No page has been accepted yet, so the trial window has not started." };
   const to = toQ ?? new Date(Date.parse(from) + TRIAL_RULE.window_days * 86_400_000).toISOString();
-  const complete = now.toISOString() >= to;
-  const effectiveEnd = complete ? to : now.toISOString();
+  const filingCloses = new Date(Date.parse(to) + TRIAL_RULE.filing_grace_hours * 3_600_000).toISOString();
+  const windowClosed = now.toISOString() >= to;
+  const complete = now.toISOString() >= filingCloses;
+  const effectiveEnd = windowClosed ? to : now.toISOString();
 
   const calls = (await db.prepare(`SELECT outcome, status, COUNT(*) AS n FROM calls WHERE requested_at >= ?1 AND requested_at < ?2 GROUP BY outcome, status`).bind(from, to).all<{ outcome: string; status: number | null; n: number }>()).results;
   const runs = (await db.prepare(`SELECT trigger, status, COUNT(*) AS n, SUM(gap_open) AS gaps FROM runs WHERE started_at >= ?1 AND started_at < ?2 GROUP BY trigger, status`).bind(from, to).all<{ trigger: string; status: string; n: number; gaps: number }>()).results;
@@ -203,7 +213,7 @@ export async function buildReport(db: D1Database, cfg: Config, now: Date, fromQ?
   const multiSource = [...storySources.values()].filter((s) => s.size >= 2).length;
 
   // packets
-  const g = gradePackets(packets, cfg.compareSources);
+  const g = gradePackets(packets, cfg.compareSources, filingCloses);
   const counted = g.counted;
 
   const median = quantile(lag, 0.5);
@@ -216,7 +226,7 @@ export async function buildReport(db: D1Database, cfg: Config, now: Date, fromQ?
   const plain = waitingOnDerive
     ? `Not final: ${g.awaiting_derive} packets are on posts the rules have not processed. Run: node scripts/intake.mjs derive, then report again.`
     : result === "INCOMPLETE"
-      ? `So far: ${claimTxt}, ${medTxt}. The window closes ${to}.`
+      ? `So far: ${claimTxt}, ${medTxt}. Posts count until ${to}; packets filed until ${filingCloses}.`
       : result === "PASS"
         ? `PASS: ${claimTxt} and ${medTxt}. Move to the monthly Growth plan; commit to annual only after a quarter.`
         : `FAIL: ${claimTxt} and ${medTxt}. Cancel the plan.`;
@@ -225,7 +235,7 @@ export async function buildReport(db: D1Database, cfg: Config, now: Date, fromQ?
     trial_rule: TRIAL_RULE,
     news_rule_version: NEWS_RULE_VERSION,
     comparison_sources: cfg.compareSources,
-    window: { from, to, complete, measured_until: effectiveEnd },
+    window: { from, to, filing_closes: filingCloses, complete, measured_until: effectiveEnd },
     verdict: {
       result,
       plain,

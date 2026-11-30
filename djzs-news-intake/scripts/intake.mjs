@@ -17,7 +17,7 @@
  *   packet FILE.json              file a candidate claim through the quote gate
  *   packets                       list filed packets
  *   withdraw ID --reason TEXT     withdraw a packet (its row and hash stay)
- *   report [--from ISO] [--to ISO]  the day-7 grade (pre-registered rule, src/report.ts)
+ *   report [--from ISO] [--to ISO]  the trial grade (pre-registered rule, src/report.ts)
  *   verify-pull CALL_ID           re-hash a stored page and compare with its receipt
  *
  * Prints no secret, ever: only that a value is set, and the paths it wrote.

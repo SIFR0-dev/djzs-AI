@@ -260,30 +260,38 @@ await t("packet counting: an unchecked source is never a miss", () => {
   assert.equal(packetState({ falsifier_quote: null, venue_ref: "kalshi:KXFOO-26DEC" }), "VENUE_TIED");
 });
 
-// ── the day-7 grade (DJZS-NEWS-TRIAL-v1.1) ──────────────────────────────────────
+// ── the trial grade (DJZS-NEWS-TRIAL-v1.1) ──────────────────────────────────────
 const miss = JSON.stringify([
   { source: "surf_news", found: false, query: "q", ref: "r", checked_at: now.toISOString() },
   { source: "youtube_intake", found: false, query: "q", ref: "r", checked_at: now.toISOString() },
 ]);
+const closes = "2026-12-07T00:00:00.000Z";
 const gp = (id: number, story_key: number | null, over: Partial<GradePacket> = {}): GradePacket => ({
   id, post_id: 100 + id, state: "VENUE_TIED", checks: miss, withdrawn_at: null, filed_at: now.toISOString(), story_key, ...over,
 });
 await t("grade: seven outlets carrying one story are one claim", () => {
   const echo = [1, 2, 3, 4, 5, 6, 7].map((i) => gp(i, 101));
-  const g = gradePackets(echo, cfg.compareSources);
+  const g = gradePackets(echo, cfg.compareSources, closes);
   assert.equal(g.qualifying_packets, 7);
   assert.equal(g.counted, 1);
-  assert.equal(gradePackets([...echo, gp(8, 108)], cfg.compareSources).counted, 2);
+  assert.equal(gradePackets([...echo, gp(8, 108)], cfg.compareSources, closes).counted, 2);
 });
 await t("grade: a packet on an underived post waits; WAIT, withdrawn and unchecked never count", () => {
   const g = gradePackets(
     [gp(1, null), gp(2, 102, { state: "WAIT" }), gp(3, 103, { withdrawn_at: now.toISOString() }), gp(4, 104, { checks: JSON.stringify([JSON.parse(miss)[0]]) })],
     cfg.compareSources,
+    closes,
   );
   assert.equal(g.awaiting_derive, 1);
   assert.equal(g.counted, 0);
   assert.equal(g.withdrawn, 1);
   assert.equal(g.missing_a_comparison_check, 1);
+});
+await t("grade: a packet filed when filing has closed does not count; one filed just before does", () => {
+  const g = gradePackets([gp(1, 101, { filed_at: closes }), gp(2, 102, { filed_at: "2026-12-06T23:59:59.999Z" })], cfg.compareSources, closes);
+  assert.equal(g.filed_after_filing_closed, 1);
+  assert.equal(g.counted, 1);
+  assert.deepEqual(g.counted_story_keys, [102]);
 });
 await t("trial rule version is pinned in code", () => assert.equal(TRIAL_RULE.version, "DJZS-NEWS-TRIAL-v1.1"));
 

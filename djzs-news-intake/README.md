@@ -1,6 +1,6 @@
 # djzs-news-intake
 
-The Daily Narrative Scan's CryptoPanic intake, built for a one-week trial starting 2026-11-29. A Cloudflare Worker polls the CryptoPanic posts API every 20 minutes. It stores every accepted page with its sha256 in D1, removes the ticker tags the text does not support, groups echoed posts into stories, and serves a reading queue to the scan. A pre-registered report grades the trial on day 7.
+The Daily Narrative Scan's CryptoPanic intake, built for a one-week trial starting 2026-11-29. A Cloudflare Worker polls the CryptoPanic posts API every 20 minutes. It stores every accepted page with its sha256 in D1, removes the ticker tags the text does not support, groups echoed posts into stories, and serves a reading queue to the scan. A pre-registered report grades the trial on day 8, once filing for the 7-day window has closed.
 
 **Discovery only.** Nothing here is record-bearing for Q3 (`tests/q3/SCAN_SPEC.md` §13). A post is a lead. Records quote the original article, fetched when they are sealed.
 
@@ -12,7 +12,7 @@ The Daily Narrative Scan's CryptoPanic intake, built for a one-week trial starti
 | Cadence | cron `7,27,47 * * * *`: 72 calls a day, 504 in 7 days |
 | Budget | hard caps: 590 calls in any 7 days, 90 per UTC day; a refused call is recorded, never made |
 | Paging | page 1 every run; page 2 or 3 only when page 1 holds no post already stored (a gap) |
-| Pass rule | `DJZS-NEWS-TRIAL-v1.1` in `src/report.ts`: **7 or more counted claims, one per story** AND **median ingest lag of 10 minutes or less**, over the 7 days from the first accepted page |
+| Pass rule | `DJZS-NEWS-TRIAL-v1.1` in `src/report.ts`: **7 or more counted claims, one per story** AND **median ingest lag of 10 minutes or less**, over the 7 days from the first accepted page; packets filed up to 24 hours after that still count |
 
 The plans page says 600 a week and the overview page says 600 a month. Either way, one week of the cron is 504 calls and the guard stops at 590, so the defaults are safe for the trial week.
 
@@ -20,7 +20,8 @@ A claim **counts** when it meets every condition below. Each one is a line of `T
 - its packet quotes the feed verbatim;
 - it carries a verbatim falsifier or names a venue;
 - every comparison source in `COMPARE_SOURCES` was checked and did not have it;
-- it counts once per story: seven outlets carrying one headline are one claim. A packet on a post the rules have not processed yet keeps the grade unfinished until `derive` runs.
+- it counts once per story: seven outlets carrying one headline are one claim. A packet on a post the rules have not processed yet keeps the grade unfinished until `derive` runs;
+- it was filed before filing closes, 24 hours after the window does.
 
 An unchecked source is never treated as a miss.
 
@@ -128,7 +129,9 @@ How the gate works:
 - A duplicate is refused.
 - A wrong packet is withdrawn, not deleted: `withdraw ID --reason "…"`.
 
-## Day 7
+## Day 8
+
+The post window is the 7 days from the first accepted page. Packets filed up to 24 hours after it closes still count, so the last day's posts reach one daily scan. The verdict is final from then, on day 8; before that the report says `INCOMPLETE`.
 
 ```
 cd ~/djzs-AI/djzs-news-intake
