@@ -19,7 +19,7 @@ The plans page says 600 a week and the overview page says 600 a month. Either wa
 A claim **counts** when it meets every condition below. Each one is a line of `TRIAL_RULE` in `src/report.ts`:
 - its packet quotes the feed verbatim;
 - it carries a verbatim falsifier or names a venue;
-- every comparison source in `COMPARE_SOURCES` was checked and did not have it;
+- every comparison source in `COMPARE_SOURCES` was checked after the post appeared and did not have it, and each check names its query and, for a miss, its record;
 - it counts once per story: seven outlets carrying one headline are one claim. A packet on a post the rules have not processed yet keeps the grade unfinished until `derive` runs;
 - it was filed before filing closes, 24 hours after the window does.
 
@@ -112,8 +112,8 @@ For a claim worth filing, check Surf news and the YouTube sources for it. Then w
   "venue_ref": "series:coinbase:BTC-USD:daily-close",
   "quote_source": "feed",
   "checks": [
-    { "source": "surf_news", "found": false, "query": "btc 41k higher low invalidation" },
-    { "source": "youtube_intake", "found": false, "query": "scan channel list, last 24h" }
+    { "source": "surf_news", "found": false, "query": "btc 41k higher low invalidation", "ref": "tests/q3/tape/ledger/2026-11-30.json@2026-11-30T17:04:11.000Z" },
+    { "source": "youtube_intake", "found": false, "query": "scan channel list, last 24h", "ref": "uploads 2026-11-29T17:00Z to 2026-11-30T17:00Z, scan channel list" }
   ],
   "note": "higher-low call; wrong on a revisit of 41K"
 }
@@ -125,6 +125,7 @@ node scripts/intake.mjs packet claim.json
 
 How the gate works:
 - Every quote must appear verbatim in the stored feed text. With `"quote_source": "article"`, it must appear in a `source_text` you supply from the post's own URL (same host).
+- Every check names its `query`. A miss (`found: false`) also names its `ref`, where the record of the search is: for Surf, the ledger row the tape client wrote, `tests/q3/tape/ledger/<date>.json@<at>`. A check dated before this intake first saw the post, or after the filing, is refused (two minutes of clock skew allowed).
 - No falsifier means the packet is `WAIT`. It is incomplete, not broken, and it does not count.
 - A duplicate is refused.
 - A wrong packet is withdrawn, not deleted: `withdraw ID --reason "…"`.

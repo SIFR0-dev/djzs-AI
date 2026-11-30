@@ -17,7 +17,10 @@ import type { Config } from "./config";
 import { NEWS_RULE_VERSION, normText } from "./rules";
 import { canonical, isoOrNull, sha256Hex } from "./util";
 
-export const PACKET_RULE_VERSION = "DJZS-NEWS-PKT-v1.0";
+export const PACKET_RULE_VERSION = "DJZS-NEWS-PKT-v1.1";
+
+/** Allowed disagreement between the filer's clock and the Worker's when a check time is bounded. */
+export const CHECK_CLOCK_SKEW_MS = 2 * 60_000;
 
 export interface PacketCheck {
   source: string;
@@ -119,9 +122,19 @@ export function validatePacket(body: unknown, cfg: Config, now: Date): { ok: tru
           errors.push(`checks[${i}].checked_at is not a date`);
           continue;
         }
-        const query = typeof o.query === "string" ? o.query.slice(0, 300) : null;
+        // A check is evidence only if it says what was searched; a miss also says where the record of that
+        // search lives (the Surf ledger row, a search URL), so a later reader can follow it. A bare boolean
+        // is an assertion, not a check.
+        if (typeof o.query !== "string" || o.query.trim().length < 3 || o.query.length > 300) {
+          errors.push(`checks[${i}].query (3-300 characters) is required: what was searched`);
+          continue;
+        }
+        if (o.found === false && (typeof o.ref !== "string" || o.ref.trim().length < 3 || o.ref.length > 500)) {
+          errors.push(`checks[${i}].ref (3-500 characters) is required for a miss: where the record of the search is (a Surf ledger row, a search URL)`);
+          continue;
+        }
         const ref = typeof o.ref === "string" ? o.ref.slice(0, 500) : null;
-        checks.push({ source: o.source, found: o.found, query, ref, checked_at: checkedAt });
+        checks.push({ source: o.source, found: o.found, query: o.query, ref, checked_at: checkedAt });
       }
   }
   const note = optStr(b.note, "note", 1, 1000, errors);
@@ -148,11 +161,19 @@ interface PostForPacket {
   description: string | null;
   original_url: string | null;
   item_sha256: string;
+  first_seen_at: string;
 }
 
 /** Run the gate against a stored post. Pure: the caller does the I/O. */
-export function evaluatePacket(input: PacketInput, post: PostForPacket, compareSources: string[]): { ok: true; state: PacketState; missed_by_all: boolean; counted: boolean } | { ok: false; errors: string[] } {
+export function evaluatePacket(input: PacketInput, post: PostForPacket, compareSources: string[], filedAt: Date): { ok: true; state: PacketState; missed_by_all: boolean; counted: boolean } | { ok: false; errors: string[] } {
   const errors: string[] = [];
+  // A check made before this intake saw the post says nothing about whether the other source had it.
+  const seenMs = Date.parse(post.first_seen_at);
+  for (const c of input.checks) {
+    const at = Date.parse(c.checked_at);
+    if (at < seenMs - CHECK_CLOCK_SKEW_MS) errors.push(`the ${c.source} check (${c.checked_at}) is older than this intake's first sight of the post (${post.first_seen_at})`);
+    else if (at > filedAt.getTime() + CHECK_CLOCK_SKEW_MS) errors.push(`the ${c.source} check (${c.checked_at}) is later than the filing (${filedAt.toISOString()})`);
+  }
   let haystack: string;
   if (input.quote_source === "article") {
     if (!post.original_url) return { ok: false, errors: ["post has no original_url, so an article quote cannot be tied to it"] };
@@ -175,10 +196,10 @@ export async function createPacket(db: D1Database, cfg: Config, body: unknown, n
   const v = validatePacket(body, cfg, now);
   if (!v.ok) return { status: 400, body: { error: "invalid", details: v.errors } };
   const input = v.input;
-  const post = await db.prepare(`SELECT id, title, description, original_url, item_sha256 FROM posts WHERE id = ?1`).bind(input.post_id).first<PostForPacket>();
+  const post = await db.prepare(`SELECT id, title, description, original_url, item_sha256, first_seen_at FROM posts WHERE id = ?1`).bind(input.post_id).first<PostForPacket>();
   if (!post) return { status: 404, body: { error: "post not found in this intake", post_id: input.post_id } };
-  const ev = evaluatePacket(input, post, cfg.compareSources);
-  if (!ev.ok) return { status: 422, body: { error: "quote gate refused", details: ev.errors } };
+  const ev = evaluatePacket(input, post, cfg.compareSources, now);
+  if (!ev.ok) return { status: 422, body: { error: "packet gate refused", details: ev.errors } };
 
   const filedAt = now.toISOString();
   const sourceTextSha = input.source_text ? await sha256Hex(input.source_text) : null;

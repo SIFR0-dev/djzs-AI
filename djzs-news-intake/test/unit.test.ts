@@ -226,10 +226,10 @@ await t("stories: an echo groups across sources, unrelated posts do not, a bridg
 await t("rule version is pinned in code", () => assert.equal(NEWS_RULE_VERSION, "DJZS-NEWS-v1.0"));
 
 // ── packets ──────────────────────────────────────────────────────────────────
-const post = { id: 7, title: "$ABC: if this low holds then 41K should not be revisited, an easy invalidation going forward", description: "Analyst’s view, posted Sunday.", original_url: "https://x.com/analyst/status/1", item_sha256: "a".repeat(64) };
+const post = { id: 7, title: "$ABC: if this low holds then 41K should not be revisited, an easy invalidation going forward", description: "Analyst’s view, posted Sunday.", original_url: "https://x.com/analyst/status/1", item_sha256: "a".repeat(64), first_seen_at: "2026-11-29T23:00:00.000Z" };
 const now = new Date("2026-11-30T00:00:00Z");
 await t("packet validation: shapes, venue refs, comparison sources", () => {
-  const ok = validatePacket({ post_id: 7, claim_quote: "if this low holds", checks: [{ source: "surf_news", found: false }] }, cfg, now);
+  const ok = validatePacket({ post_id: 7, claim_quote: "if this low holds", checks: [{ source: "surf_news", found: false, query: "btc 41k higher low", ref: "tests/q3/tape/ledger/2026-11-30.json@2026-11-30T00:00:00.000Z" }] }, cfg, now);
   assert.ok(ok.ok);
   const bad = validatePacket({ post_id: -1, claim_quote: "short", venue_ref: "binance:BTC", checks: [{ source: "google", found: false }, { source: "surf_news", found: "no" }] }, cfg, now);
   assert.ok(!bad.ok && bad.errors.length >= 4);
@@ -241,16 +241,34 @@ await t("packet gate: verbatim only, typographic quotes folded, article host mus
   assert.ok(!quoteIn("Analysts view", post.description));
   const both = [{ source: "surf_news", found: false, query: null, ref: null, checked_at: now.toISOString() }, { source: "youtube_intake", found: false, query: null, ref: null, checked_at: now.toISOString() }];
   const base = { post_id: 7, horizon_quote: null, venue_ref: null, quote_source: "feed" as const, source_url: null, source_text: null, checks: both, note: null };
-  const g = evaluatePacket({ ...base, claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: "should not be revisited" }, post, cfg.compareSources);
+  const g = evaluatePacket({ ...base, claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: "should not be revisited" }, post, cfg.compareSources, now);
   assert.ok(g.ok && g.state === "GRADEABLE" && g.counted);
-  const w = evaluatePacket({ ...base, claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: null }, post, cfg.compareSources);
+  const w = evaluatePacket({ ...base, claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: null }, post, cfg.compareSources, now);
   assert.ok(w.ok && w.state === "WAIT" && !w.counted);
-  const made = evaluatePacket({ ...base, claim_quote: "41K will hold all month", falsifier_quote: null }, post, cfg.compareSources);
+  const made = evaluatePacket({ ...base, claim_quote: "41K will hold all month", falsifier_quote: null }, post, cfg.compareSources, now);
   assert.ok(!made.ok);
-  const art = evaluatePacket({ ...base, quote_source: "article", source_url: "https://twitter.com/analyst/status/1", source_text: "Full thread: if this low holds then 41K should not be revisited.", claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: null }, post, cfg.compareSources);
+  const art = evaluatePacket({ ...base, quote_source: "article", source_url: "https://twitter.com/analyst/status/1", source_text: "Full thread: if this low holds then 41K should not be revisited.", claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: null }, post, cfg.compareSources, now);
   assert.ok(art.ok, "x.com and twitter.com are one host");
-  const wrongHost = evaluatePacket({ ...base, quote_source: "article", source_url: "https://example.org/a", source_text: "if this low holds then 41K should not be revisited", claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: null }, post, cfg.compareSources);
+  const wrongHost = evaluatePacket({ ...base, quote_source: "article", source_url: "https://example.org/a", source_text: "if this low holds then 41K should not be revisited", claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: null }, post, cfg.compareSources, now);
   assert.ok(!wrongHost.ok);
+});
+await t("packet evidence: every check names its query, a miss names its record", () => {
+  const base = { post_id: 7, claim_quote: "if this low holds" };
+  const bare = validatePacket({ ...base, checks: [{ source: "surf_news", found: false }] }, cfg, now);
+  assert.ok(!bare.ok && bare.errors.some((e) => /query/.test(e)), "a bare boolean is not a check");
+  const noRef = validatePacket({ ...base, checks: [{ source: "surf_news", found: false, query: "btc 41k" }] }, cfg, now);
+  assert.ok(!noRef.ok && noRef.errors.some((e) => /ref/.test(e)), "a miss needs its record");
+  assert.ok(validatePacket({ ...base, checks: [{ source: "surf_news", found: true, query: "btc 41k" }] }, cfg, now).ok, "a hit needs no ref");
+});
+await t("packet evidence: a check older than the post, or later than the filing, is refused", () => {
+  const c = (checked_at: string) => [{ source: "surf_news", found: false, query: "q", ref: "r", checked_at }, { source: "youtube_intake", found: false, query: "q", ref: "r", checked_at: now.toISOString() }];
+  const base = { post_id: 7, horizon_quote: null, venue_ref: null, quote_source: "feed" as const, source_url: null, source_text: null, note: null, claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: "should not be revisited" };
+  const old = evaluatePacket({ ...base, checks: c("2020-01-01T00:00:00.000Z") }, post, cfg.compareSources, now);
+  assert.ok(!old.ok && old.errors.some((e) => /older than/.test(e)));
+  const late = evaluatePacket({ ...base, checks: c("2026-12-01T00:00:00.000Z") }, post, cfg.compareSources, now);
+  assert.ok(!late.ok && late.errors.some((e) => /later than the filing/.test(e)));
+  const skew = evaluatePacket({ ...base, checks: c("2026-11-29T22:59:00.000Z") }, post, cfg.compareSources, now);
+  assert.ok(skew.ok && skew.counted, "a minute of clock skew is allowed");
 });
 await t("packet counting: an unchecked source is never a miss", () => {
   const c = (source: string, found: boolean) => ({ source, found, query: null, ref: null, checked_at: now.toISOString() });

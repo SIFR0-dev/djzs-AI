@@ -206,7 +206,7 @@ try {
   check("redaction pass 2: a token inside a description is stored as REDACTED", ex.posts.length > 0 && JSON.stringify((await api("/api/pulls/1")).json).includes("stray debug line REDACTED"));
 
   // packets
-  const both = [{ source: "surf_news", found: false, query: "btc 41k invalidation" }, { source: "youtube_intake", found: false }];
+  const both = [{ source: "surf_news", found: false, query: "btc 41k invalidation", ref: "tests/q3/tape/ledger/synthetic.json@0" }, { source: "youtube_intake", found: false, query: "scan channel list, last 24h", ref: "channel list, uploads since the post" }];
   const p1 = await api("/api/packets", { method: "POST", body: { post_id: 118, claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: "should not be revisited", checks: both } });
   check("packet: verbatim falsifier, both sources missed → counted", p1.status === 201 && p1.json.state === "GRADEABLE" && p1.json.counted === true && /^[0-9a-f]{64}$/.test(p1.json.packet_sha256), p1.text);
   check("packet: duplicate → 409", (await api("/api/packets", { method: "POST", body: { post_id: 118, claim_quote: "if this low holds then 41K should not be revisited" } })).status === 409);
