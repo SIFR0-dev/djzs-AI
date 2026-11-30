@@ -55,7 +55,7 @@ node scripts/intake.mjs health
 
 ## Start the trial
 
-Before the first pull, decide `COMPARE_SOURCES` (`surf_news,youtube_intake` by default). The YouTube thesis-intake Worker is not deployed, so `youtube_intake` means the YouTube sources the scan reads by hand. If you will not check YouTube for every claim, set it to `surf_news` in `wrangler.toml` and merge that first. A packet missing a check never counts.
+Before the first pull, fix `COMPARE_SOURCES` in `wrangler.toml`: the sources a claim must be missing from to count. The report states the set it used. A packet needs one check per source in the set, and a check for a source outside it is refused. If the set includes `youtube_intake`, that means the YouTube sources the scan reads by hand (the YouTube thesis-intake Worker is not deployed), so only include it if you will check YouTube for every claim. A packet missing a check never counts.
 
 Before paying, check that the Worker can reach the API at all. A made-up token costs nothing and uses no quota:
 
@@ -101,7 +101,7 @@ node scripts/intake.mjs queue
 
 Stories come in reading order: falsifier wording first, then a venue tie, then claim shape, then distinct sources. Use `--since 2026-11-30T00:00:00Z` for a window and `--all` to include off-topic and promo posts.
 
-For a claim worth filing, check Surf news and the YouTube sources for it. Then write a packet file. This example is synthetic:
+For a claim worth filing, check it against every source in `COMPARE_SOURCES`. Then write a packet file. This example is synthetic, for `COMPARE_SOURCES = "surf_news"`; with `youtube_intake` in the set, add its check the same way (a `query`, a `ref` and a `checked_at`):
 
 ```json
 {
@@ -112,8 +112,7 @@ For a claim worth filing, check Surf news and the YouTube sources for it. Then w
   "venue_ref": "series:coinbase:BTC-USD:daily-close",
   "quote_source": "feed",
   "checks": [
-    { "source": "surf_news", "found": false, "query": "btc 41k higher low invalidation", "ref": "tests/q3/tape/ledger/2026-11-30.json@2026-11-30T17:04:11.000Z", "checked_at": "2026-11-30T17:04:11.000Z" },
-    { "source": "youtube_intake", "found": false, "query": "scan channel list, last 24h", "ref": "uploads 2026-11-29T17:00Z to 2026-11-30T17:00Z, scan channel list", "checked_at": "2026-11-30T17:06:00.000Z" }
+    { "source": "surf_news", "found": false, "query": "btc 41k higher low invalidation", "ref": "tests/q3/tape/ledger/2026-11-30.json@2026-11-30T17:04:11.000Z", "checked_at": "2026-11-30T17:04:11.000Z" }
   ],
   "note": "higher-low call; wrong on a revisit of 41K"
 }
