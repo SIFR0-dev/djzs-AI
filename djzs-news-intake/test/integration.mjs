@@ -52,7 +52,7 @@ let devLog = "";
 const dev = spawn(
   wrangler,
   ["dev", "--local", "--test-scheduled", "--ip", "127.0.0.1", "--port", String(DEV_PORT), "--persist-to", state, "--show-interactive-dev-session=false",
-    "--var", `CP_BASE:${M}/api`, "--var", `KALSHI_BASE:${M}/kalshi`, "--var", `POLYMARKET_BASE:${M}/gamma`, "--var", "PAGE_DELAY_MS:0", "--var", "RETRY_DELAY_MS:0", "--var", "DAILY_CALL_CAP:12"],
+    "--var", `CP_BASE:${M}/api`, "--var", `KALSHI_BASE:${M}/kalshi`, "--var", `POLYMARKET_BASE:${M}/gamma`, "--var", "PAGE_DELAY_MS:0", "--var", "RETRY_DELAY_MS:0", "--var", "DAILY_CALL_CAP:12", "--var", "COMPARE_SOURCES:surf_news,youtube_intake"],
   { cwd: work, env: childEnv },
 );
 dev.stdout.on("data", (d) => (devLog += d));
