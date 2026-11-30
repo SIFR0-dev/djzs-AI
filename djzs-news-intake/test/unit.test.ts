@@ -231,7 +231,7 @@ await t("rule version is pinned in code", () => assert.equal(NEWS_RULE_VERSION, 
 const post = { id: 7, title: "$ABC: if this low holds then 41K should not be revisited, an easy invalidation going forward", description: "Analyst’s view, posted Sunday.", original_url: "https://x.com/analyst/status/1", item_sha256: "a".repeat(64), first_seen_at: "2026-11-29T23:00:00.000Z" };
 const now = new Date("2026-11-30T00:00:00Z");
 await t("packet validation: shapes, venue refs, comparison sources", () => {
-  const ok = validatePacket({ post_id: 7, claim_quote: "if this low holds", checks: [{ source: "surf_news", found: false, query: "btc 41k higher low", ref: "tests/q3/tape/ledger/2026-11-30.json@2026-11-30T00:00:00.000Z" }] }, cfg, now);
+  const ok = validatePacket({ post_id: 7, claim_quote: "if this low holds", checks: [{ source: "surf_news", found: false, query: "btc 41k higher low", ref: "tests/q3/tape/ledger/2026-11-30.json@2026-11-30T00:00:00.000Z", checked_at: now.toISOString() }] }, cfg, now);
   assert.ok(ok.ok);
   const bad = validatePacket({ post_id: -1, claim_quote: "short", venue_ref: "binance:BTC", checks: [{ source: "google", found: false }, { source: "surf_news", found: "no" }] }, cfg, now);
   assert.ok(!bad.ok && bad.errors.length >= 4);
@@ -256,11 +256,28 @@ await t("packet gate: verbatim only, typographic quotes folded, article host mus
 });
 await t("packet evidence: every check names its query, a miss names its record", () => {
   const base = { post_id: 7, claim_quote: "if this low holds" };
-  const bare = validatePacket({ ...base, checks: [{ source: "surf_news", found: false }] }, cfg, now);
+  const at = now.toISOString();
+  const bare = validatePacket({ ...base, checks: [{ source: "surf_news", found: false, checked_at: at }] }, cfg, now);
   assert.ok(!bare.ok && bare.errors.some((e) => /query/.test(e)), "a bare boolean is not a check");
-  const noRef = validatePacket({ ...base, checks: [{ source: "surf_news", found: false, query: "btc 41k" }] }, cfg, now);
+  const noRef = validatePacket({ ...base, checks: [{ source: "surf_news", found: false, query: "btc 41k", checked_at: at }] }, cfg, now);
   assert.ok(!noRef.ok && noRef.errors.some((e) => /ref/.test(e)), "a miss needs its record");
-  assert.ok(validatePacket({ ...base, checks: [{ source: "surf_news", found: true, query: "btc 41k" }] }, cfg, now).ok, "a hit needs no ref");
+  assert.ok(validatePacket({ ...base, checks: [{ source: "surf_news", found: true, query: "btc 41k", checked_at: at }] }, cfg, now).ok, "a hit needs no ref");
+});
+await t("packet evidence: when the search ran is stated, never assumed (PKT-v1.2)", () => {
+  // The gap PKT-v1.1 left: post first seen 12:00, Surf searched 09:00, packet filed 13:00.
+  const seen = { ...post, first_seen_at: "2026-11-30T12:00:00.000Z" };
+  const filedAt = new Date("2026-11-30T13:00:00.000Z");
+  const ledger = "tests/q3/tape/ledger/2026-11-30.json@2026-11-30T09:00:00.000Z";
+  const yt = { source: "youtube_intake", found: false, query: "scan channel list", ref: "uploads since the post", checked_at: "2026-11-30T12:30:00.000Z" };
+  const body = (surf: Record<string, unknown>) => ({ post_id: 7, claim_quote: "if this low holds then 41K should not be revisited", falsifier_quote: "should not be revisited", checks: [{ source: "surf_news", found: false, query: "btc 41k", ref: ledger, ...surf }, yt] });
+  const omitted = validatePacket(body({}), cfg, filedAt);
+  assert.ok(!omitted.ok && omitted.errors.some((e) => /checked_at is required/.test(e)), "a missing time is refused, not stamped with the filing time");
+  const relabeled = validatePacket(body({ checked_at: "2026-11-30T13:00:00.000Z" }), cfg, filedAt);
+  assert.ok(!relabeled.ok && relabeled.errors.some((e) => /ref says the search ran at/.test(e)), "a time that disagrees with its own ledger row is refused");
+  const honest = validatePacket(body({ checked_at: "2026-11-30T09:00:00.000Z" }), cfg, filedAt);
+  assert.ok(honest.ok, "the true time passes validation");
+  const ev = evaluatePacket(honest.input, seen, cfg.compareSources, filedAt);
+  assert.ok(!ev.ok && ev.errors.some((e) => /older than/.test(e)), "and the true time is older than the post, so the packet is refused");
 });
 await t("packet evidence: a check older than the post, or later than the filing, is refused", () => {
   const c = (checked_at: string) => [{ source: "surf_news", found: false, query: "q", ref: "r", checked_at }, { source: "youtube_intake", found: false, query: "q", ref: "r", checked_at: now.toISOString() }];

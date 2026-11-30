@@ -7,7 +7,9 @@
  *   2. every quote (claim, falsifier, horizon) is verbatim in the source: the feed text this Worker
  *      stored (title + description), or, for quote_source "article", the passage the seat supplies from
  *      the post's own original URL (same host). Typographic quotes and whitespace are folded; nothing else;
- *   3. every check names its query, a miss names its record, and no check predates the post or the filing;
+ *   3. every check names its query and states when it ran (never defaulted); a miss names its record, and a
+ *      record ending in @<ISO time> (a Surf ledger row) must agree with that time; no check predates the
+ *      post or the filing;
  *   4. state: GRADEABLE when a verbatim falsifier is present; VENUE_TIED when a venue is named AND the claim
  *      itself carries a level or a date a venue can settle; else WAIT. A claim with neither is WAIT, never
  *      FAIL (2026-09-17 pre-screen ruling): incomplete, not broken;
@@ -23,10 +25,13 @@ import { USER_AGENT } from "./cryptopanic";
 import { DEADLINE, LEVEL, NEWS_RULE_VERSION, normText } from "./rules";
 import { canonical, isoOrNull, sha256Hex } from "./util";
 
-export const PACKET_RULE_VERSION = "DJZS-NEWS-PKT-v1.1";
+export const PACKET_RULE_VERSION = "DJZS-NEWS-PKT-v1.2";
 
 /** Allowed disagreement between the filer's clock and the Worker's when a check time is bounded. */
 export const CHECK_CLOCK_SKEW_MS = 2 * 60_000;
+
+/** A record pointer may end in @<ISO time>, as a Surf ledger row does with its `at`: that is when the search ran. */
+const REF_TIME = /@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))$/;
 
 export interface PacketCheck {
   source: string;
@@ -123,7 +128,13 @@ export function validatePacket(body: unknown, cfg: Config, now: Date): { ok: tru
           errors.push(`checks[${i}].found must be true or false`);
           continue;
         }
-        const checkedAt = o.checked_at == null ? now.toISOString() : isoOrNull(o.checked_at);
+        // When the search ran is stated, never assumed. Until PKT-v1.2 a missing time defaulted to the filing
+        // time, which stamped a search made before the post existed as made after it, past the bounds check.
+        if (o.checked_at == null) {
+          errors.push(`checks[${i}].checked_at is required: when the search ran (an ISO time; for Surf, the ledger row's at)`);
+          continue;
+        }
+        const checkedAt = isoOrNull(o.checked_at);
         if (!checkedAt) {
           errors.push(`checks[${i}].checked_at is not a date`);
           continue;
@@ -140,6 +151,11 @@ export function validatePacket(body: unknown, cfg: Config, now: Date): { ok: tru
           continue;
         }
         const ref = typeof o.ref === "string" ? o.ref.slice(0, 500) : null;
+        const refAt = ref ? REF_TIME.exec(ref)?.[1] : undefined;
+        if (refAt && !(Math.abs(Date.parse(refAt) - Date.parse(checkedAt)) <= CHECK_CLOCK_SKEW_MS)) {
+          errors.push(`checks[${i}].ref says the search ran at ${refAt}, but checked_at says ${checkedAt}`);
+          continue;
+        }
         checks.push({ source: o.source, found: o.found, query: o.query, ref, checked_at: checkedAt });
       }
   }

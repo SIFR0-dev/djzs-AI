@@ -19,7 +19,7 @@ The plans page says 600 a week and the overview page says 600 a month. Either wa
 A claim **counts** when it meets every condition below. Each one is a line of `TRIAL_RULE` in `src/report.ts`:
 - its packet quotes the feed verbatim;
 - it carries a verbatim falsifier, or names a venue and the claim itself carries a level or a date;
-- every comparison source in `COMPARE_SOURCES` was checked after the post appeared and did not have it, and each check names its query and, for a miss, its record;
+- every comparison source in `COMPARE_SOURCES` was checked after the post appeared and did not have it, and each check names its query and when it ran and, for a miss, its record;
 - it counts once per story: seven outlets carrying one headline are one claim. A packet on a post the rules have not processed yet keeps the grade unfinished until `derive` runs;
 - it was filed before filing closes, 24 hours after the window does.
 
@@ -55,7 +55,7 @@ node scripts/intake.mjs health
 
 ## Start the trial
 
-Before the first pull, decide `COMPARE_SOURCES` (`surf_news,youtube_intake` by default). The YouTube thesis-intake Worker is not deployed, so `youtube_intake` means the YouTube sources the scan reads by hand. If you will not check YouTube for every claim, set it to `surf_news` in `wrangler.toml` and merge that first. A packet missing a check never counts.
+Before the first pull, fix `COMPARE_SOURCES` in `wrangler.toml`: the sources a claim must be missing from to count. The report states the set it used. A packet needs one check per source in the set, and a check for a source outside it is refused. If the set includes `youtube_intake`, that means the YouTube sources the scan reads by hand (the YouTube thesis-intake Worker is not deployed), so only include it if you will check YouTube for every claim. A packet missing a check never counts.
 
 Before paying, check that the Worker can reach the API at all. A made-up token costs nothing and uses no quota:
 
@@ -101,7 +101,7 @@ node scripts/intake.mjs queue
 
 Stories come in reading order: falsifier wording first, then a venue tie, then claim shape, then distinct sources. Use `--since 2026-11-30T00:00:00Z` for a window and `--all` to include off-topic and promo posts.
 
-For a claim worth filing, check Surf news and the YouTube sources for it. Then write a packet file. This example is synthetic:
+For a claim worth filing, check it against every source in `COMPARE_SOURCES`. Then write a packet file. This example is synthetic, for `COMPARE_SOURCES = "surf_news"`; with `youtube_intake` in the set, add its check the same way (a `query`, a `ref` and a `checked_at`):
 
 ```json
 {
@@ -112,8 +112,7 @@ For a claim worth filing, check Surf news and the YouTube sources for it. Then w
   "venue_ref": "series:coinbase:BTC-USD:daily-close",
   "quote_source": "feed",
   "checks": [
-    { "source": "surf_news", "found": false, "query": "btc 41k higher low invalidation", "ref": "tests/q3/tape/ledger/2026-11-30.json@2026-11-30T17:04:11.000Z" },
-    { "source": "youtube_intake", "found": false, "query": "scan channel list, last 24h", "ref": "uploads 2026-11-29T17:00Z to 2026-11-30T17:00Z, scan channel list" }
+    { "source": "surf_news", "found": false, "query": "btc 41k higher low invalidation", "ref": "tests/q3/tape/ledger/2026-11-30.json@2026-11-30T17:04:11.000Z", "checked_at": "2026-11-30T17:04:11.000Z" }
   ],
   "note": "higher-low call; wrong on a revisit of 41K"
 }
@@ -125,7 +124,7 @@ node scripts/intake.mjs packet claim.json
 
 How the gate works:
 - Every quote must appear verbatim in the stored feed text. With `"quote_source": "article"`, it must appear in a `source_text` you supply from the post's own URL (same host).
-- Every check names its `query`. A miss (`found: false`) also names its `ref`, where the record of the search is: for Surf, the ledger row the tape client wrote, `tests/q3/tape/ledger/<date>.json@<at>`. A check dated before this intake first saw the post, or after the filing, is refused (two minutes of clock skew allowed).
+- Every check names its `query` and states `checked_at`, when the search ran; a missing time is refused, never filled in. A miss (`found: false`) also names its `ref`, where the record of the search is: for Surf, the ledger row the tape client wrote, `tests/q3/tape/ledger/<date>.json@<at>`, and that `<at>` must agree with `checked_at`. A check dated before this intake first saw the post, or after the filing, is refused (two minutes of clock skew allowed).
 - A venue tie counts only when the claim quote carries a level (`$70K`, `5%`) or a date (`by Friday`, `before Q2`). A `kalshi:` or `polymarket:` ref is looked up when you file, the way Q3's Phase A does: a ticker Kalshi does not know, or a slug with no open Polymarket market, is refused; if the venue does not answer, nothing is filed and you file again. A `series:` ref is not looked up: the claim's own level or date is what binds it.
 - No falsifier and no venue tie with terms means the packet is `WAIT`. It is incomplete, not broken, and it does not count.
 - A duplicate is refused.

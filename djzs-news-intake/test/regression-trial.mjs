@@ -128,10 +128,19 @@ try {
   const old = await api("/api/packets", { method: "POST", body: { post_id: 201, claim_quote: claim, venue_ref: venue, checks: dated } });
   check("a check dated before this intake saw the post is refused", old.status === 422 && /older than/.test(old.text), old.text);
 
+  // 2b. PKT-v1.2: a time left out is refused, not stamped with the filing time, and a stated time must agree
+  // with the ledger row it points to. (Under PKT-v1.1 the omitted time defaulted to now and counted.)
+  const before = "2020-01-01T00:00:00.000Z";
+  const omitted = await api("/api/packets", { method: "POST", body: { post_id: 201, claim_quote: claim, venue_ref: venue, checks: [{ source: "surf_news", found: false, query: "btc 70k reclaim friday", ref: `tests/q3/tape/ledger/2020-01-01.json@${before}` }, dated[1]] } });
+  check("a check with no time is refused, not given the filing time", omitted.status === 400 && /checked_at is required/.test(omitted.text), omitted.text);
+  const relabeled = await api("/api/packets", { method: "POST", body: { post_id: 201, claim_quote: claim, venue_ref: venue, checks: [{ source: "surf_news", found: false, query: "btc 70k reclaim friday", ref: `tests/q3/tape/ledger/2020-01-01.json@${before}`, checked_at: new Date().toISOString() }, dated[1]] } });
+  check("a check time that disagrees with its ledger row is refused", relabeled.status === 400 && /ref says the search ran at/.test(relabeled.text), relabeled.text);
+
   // 3. Evidenced misses on all seven echoes: each packet qualifies, the story counts once.
+  const searchedAt = new Date().toISOString();
   const evidenced = [
-    { source: "surf_news", found: false, query: "btc 70k reclaim friday", ref: "tests/q3/tape/ledger/synthetic.json@0" },
-    { source: "youtube_intake", found: false, query: "scan channel list, last 24h", ref: "uploads since the post, scan channel list" },
+    { source: "surf_news", found: false, query: "btc 70k reclaim friday", ref: `tests/q3/tape/ledger/synthetic.json@${searchedAt}`, checked_at: searchedAt },
+    { source: "youtube_intake", found: false, query: "scan channel list, last 24h", ref: "uploads since the post, scan channel list", checked_at: searchedAt },
   ];
   const filed = [];
   for (const id of [201, 202, 203, 204, 205, 206, 207]) filed.push((await api("/api/packets", { method: "POST", body: { post_id: id, claim_quote: claim, venue_ref: venue, checks: evidenced } })).json);
