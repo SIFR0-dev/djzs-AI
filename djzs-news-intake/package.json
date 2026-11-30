@@ -8,7 +8,7 @@
     "dev": "wrangler dev --local --show-interactive-dev-session=false",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p test",
     "test": "tsx test/unit.test.ts",
-    "test:integration": "node test/integration.mjs",
+    "test:integration": "node test/integration.mjs && node test/regression-trial.mjs",
     "build:dry": "DJZS_BUILD_ONLY=1 wrangler deploy --dry-run --outdir /tmp/djzs-news-intake-dry",
     "deploy": "wrangler deploy --tag \"$(git rev-parse --short=12 HEAD)\" --message \"$(git rev-parse HEAD)\""
   },

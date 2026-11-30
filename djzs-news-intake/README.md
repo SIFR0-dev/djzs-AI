@@ -188,3 +188,5 @@ npm run build:dry
 ```
 
 The integration test runs the Worker in workerd against `test/mock-cryptopanic.mjs`, from a temporary copy. It never reads or writes this folder's `.dev.vars`.
+
+`npm run test:integration` also runs `test/regression-trial.mjs`: the scenario that graded `DJZS-NEWS-TRIAL-v1.0` PASS on one echoed headline must not grade PASS under v1.1.
