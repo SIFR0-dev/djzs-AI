@@ -1,7 +1,8 @@
-# Summary
+# Table of contents
 
 * [DJZS](README.md)
 * [Quickstart](quickstart.md)
+* [Check your first thesis](check-your-first-thesis.md)
 
 ## For agents
 
