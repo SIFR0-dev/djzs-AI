@@ -28,7 +28,7 @@ DAILY_CALL_CAP = "90"
 MAX_PAGES_PER_RUN = "3"
 PAGE_DELAY_MS = "1100"
 RETRY_DELAY_MS = "5000"
-# Kill switch without a deploy of new code: set to "true" (or delete the CRYPTOPANIC_TOKEN secret).
+# Kill switch without a deploy of new code: set to "true" (or delete the CRYPTOPANIC_TOKEN secret). It stops Surf too.
 PAUSED = "false"
 # What a packet must be checked against before it counts toward the trial. Set before the first pull;
 # do not change it mid-trial (the report states the set it used).
@@ -38,8 +38,26 @@ COMPARE_SOURCES = "surf_news"
 KALSHI_BASE = "https://api.elections.kalshi.com/trade-api/v2"
 POLYMARKET_BASE = "https://gamma-api.polymarket.com"
 
-# SECRETS (never [vars]): CRYPTOPANIC_TOKEN and INTAKE_TOKEN, set with `wrangler secret bulk` from the
-# file scripts/intake.mjs writes. See README.md.
+# Surf news checks (src/surf.ts, DJZS-SURF-v1.0). Bound to the claims this intake holds, never a feed: after each
+# pull, one search per new claim-shaped story, once. The key is the SURF_API_KEY secret; without it nothing is called.
+# The host is pinned in config.ts, because the key travels with every request.
+SURF_BASE = "https://api.asksurf.ai/gateway"
+# Credits per UTC day for EVERY Surf search this Worker makes (a news search is 1 credit). PROTOCOL v1.4 rule 5 caps
+# all Surf use at 100 a day, terminal included, so this is a share of that ceiling; config.ts refuses more than 100.
+SURF_DAILY_CREDITS = "50"
+# Automatic searches per cron run (0 = none; seat checks still run). 3 a run is 216 a day, so the daily cap binds first.
+SURF_MAX_PER_RUN = "3"
+# A story is searched once its post is 15 minutes old (Surf had indexed articles 10 minutes old on 2026-12-01), and
+# not after 6 hours: one the budget never reached is let go.
+SURF_MIN_AGE_MINUTES = "15"
+SURF_MAX_AGE_HOURS = "6"
+# Results per search: 50, as the trial's terminal checks asked for. The credit cost is the same at any size.
+SURF_RESULTS = "50"
+# Stops Surf alone. PAUSED = "true" above stops Surf too.
+SURF_PAUSED = "false"
+
+# SECRETS (never [vars]): CRYPTOPANIC_TOKEN, INTAKE_TOKEN and SURF_API_KEY, set with `wrangler secret bulk` from
+# the file scripts/intake.mjs writes. See README.md.
 
 # database_id is omitted on purpose. `npx wrangler d1 create djzs-news-intake` creates the database, and
 # wrangler 4.107 resolves this binding by database_name on deploy and on `d1 migrations apply`. Nothing
