@@ -115,6 +115,7 @@
 
 ## Discovery
 
+- Plain answers (what PASS, WAIT and FAIL mean, what the check looks for, cost, what is not measured): https://djzs.ai/answers
 - Docs (every technical detail, with sources in the code): https://djzs.ai/docs
 - The same docs as an MCP server, to search and read from an agent: https://docs.djzs.ai/~gitbook/mcp
 - AI Catalog, with the MCP server card inline: https://djzs.ai/.well-known/ai-catalog.json
