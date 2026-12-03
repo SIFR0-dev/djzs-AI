@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DJZS answers: how to check a trade thesis before you place it</title>
+<meta name="description" content="Plain answers about the DJZS check: what PASS, WAIT and FAIL mean, what it looks for in a prediction-market or perp thesis, what it costs, and what is not measured.">
+  <link rel="preload" href="/assets/fonts/JetBrainsMono-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts.css">
+<style>
+  :root{
+    --canvas:#0A0A0A;--panel:#0D0D0D;--rule:#1C1C1C;--text:#E6E6E6;--muted:#8A8A8A;
+    --pass:#3DFF88;--wait:#FFB000;--fail:#FF4D4D;--base:#0052FF;
+    --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--canvas);color:var(--text);font-family:var(--mono);
+    font-size:14px;line-height:1.65;-webkit-font-smoothing:antialiased;letter-spacing:.01em;
+    padding:clamp(16px,4vw,60px)}
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;
+    background:repeating-linear-gradient(to bottom,transparent 0,transparent 3px,
+      rgba(61,255,136,.035) 3px,rgba(61,255,136,.035) 4px)}
+  .wrap{max-width:820px;margin:0 auto;position:relative;z-index:1}
+  a{color:var(--pass);text-decoration:none} a:hover{background:var(--pass);color:var(--canvas)}
+  ::selection{background:var(--pass);color:var(--canvas)}
+
+  header{border-bottom:1px solid var(--rule);padding-bottom:22px;margin-bottom:30px}
+  .path{color:var(--muted);font-size:13px;margin:0 0 18px}
+  .path .p{color:var(--pass);font-weight:700}
+  .cursor{display:inline-block;width:.5em;height:1.05em;background:var(--pass);
+    vertical-align:text-bottom;margin-left:.15rem;animation:blink 1.1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  h1{font-size:clamp(20px,3.6vw,28px);font-weight:800;letter-spacing:-.01em;margin:0;line-height:1.15}
+  .wordmark{color:var(--base);font-weight:800}
+  .lede{color:var(--muted);margin:16px 0 0;max-width:72ch;font-size:13.5px}
+  .lede b{color:var(--text);font-weight:700}
+
+  section{margin:38px 0 0}
+  h2{font-size:16px;font-weight:800;margin:0 0 4px;letter-spacing:-.005em}
+  h2 .sub{color:var(--muted);font-weight:400;font-size:13px}
+  h2 .sub::before{content:"// ";color:var(--rule)}
+  h3{font-size:14px;font-weight:700;margin:22px 0 8px}
+  p{max-width:74ch}
+  .coda{color:var(--text);font-weight:700;margin-top:10px}
+
+  .status{display:inline-block;font-weight:800;font-size:11px;letter-spacing:.08em;
+    border:1px solid currentColor;border-radius:0;padding:1px 7px;vertical-align:2px;margin-left:8px}
+  .live{color:var(--pass)} .spec{color:var(--wait)}
+
+  /* ladder */
+  .ladder{border:1px solid var(--rule);margin-top:14px}
+  .rung{border-top:1px solid var(--rule);padding:14px 18px;display:grid;grid-template-columns:88px 1fr;gap:0 14px}
+  .rung:first-child{border-top:0}
+  .verdict{align-self:start;font-weight:800;letter-spacing:.06em;border:1px solid currentColor;
+    border-radius:0;padding:.12rem .5rem;font-size:12.5px;text-align:center}
+  .rung.pass .verdict{color:var(--pass)} .rung.wait .verdict{color:var(--wait)} .rung.fail .verdict{color:var(--fail)}
+  .rung .d{color:var(--muted);font-size:13px}
+  .rung .d b{color:var(--text);font-weight:700}
+
+  /* taxonomy table */
+  table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12.5px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+  th{color:var(--muted);font-weight:700;border-bottom:1px solid var(--rule)}
+  td.code{color:var(--pass);font-weight:700;white-space:nowrap}
+  td.w{color:var(--text);font-weight:700;text-align:right}
+  .sev-CRITICAL{color:var(--fail);font-weight:700}
+  .sev-HIGH{color:var(--wait);font-weight:700}
+  .sev-MEDIUM{color:var(--muted);font-weight:700}
+  .note{color:var(--muted);font-size:12.5px;margin-top:12px}
+
+  pre{background:#080808;border:1px solid var(--rule);border-radius:0;padding:14px 16px;
+    overflow:auto;font-size:12px;line-height:1.6;margin-top:12px}
+  pre .c{color:var(--pass)} pre .k{color:var(--wait)} pre .m{color:var(--muted)}
+  code.inl{color:var(--pass)}
+
+  footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--rule);color:var(--muted);font-size:12px;line-height:1.9}
+  footer .k::before{content:"// ";color:var(--rule)} footer .k b{color:var(--text);font-weight:700}
+  footer .sig{margin-top:14px} footer .sig .p{color:var(--pass);font-weight:700}
+  @media (prefers-reduced-motion:reduce){.cursor{animation:none}}
+  @media (max-width:560px){.rung{grid-template-columns:1fr}.rung .verdict{justify-self:start;margin-bottom:8px}}
+  nav.site{display:flex;flex-wrap:wrap;gap:0 1.1rem;margin:0 0 1.1rem;font-family:var(--mono);text-transform:uppercase;letter-spacing:.12em;font-size:.72rem}
+  nav.site a{color:var(--muted);text-decoration:none;border-bottom:1px solid transparent}
+  nav.site a:hover{color:var(--text)} nav.site a[aria-current]{color:var(--text);border-bottom-color:var(--green)}
+  nav.site a.home{color:var(--text)} a.wordmark{text-decoration:none}
+  body::after{display:none}  header.top{display:flex;align-items:center;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;padding:0 0 16px;margin:0 0 26px;border-bottom:1px solid var(--rule);position:static;background:transparent}
+  header.top .brand{display:inline-flex;align-items:baseline;gap:9px;color:var(--text);font-weight:800;letter-spacing:.04em;font-size:16px;text-decoration:none}header.top .brand:hover{background:transparent;color:var(--pass)}header.top .brand .dot{color:var(--pass);margin-left:0}
+  header.top nav.site{display:flex;flex-wrap:wrap;gap:6px 26px;margin:0;font-size:12.5px;text-transform:uppercase;letter-spacing:.12em;flex:0 1 auto}header.top nav.site a{color:var(--muted);padding:6px 0;border:0;text-decoration:none}header.top nav.site a:hover{background:transparent;color:var(--pass)}
+  .qa h2{margin-top:0}.qa p{color:var(--muted);margin:8px 0 0}.qa p.more{font-size:12.5px}
+</style>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DJZS">
+<meta property="og:title" content="DJZS · Answers: checking a trade thesis before you place it">
+<meta property="og:description" content="Plain answers about the DJZS check: what PASS, WAIT and FAIL mean, what it looks for in a prediction-market or perp thesis, what it costs, and what is not measured.">
+<meta property="og:url" content="https://djzs.ai/answers">
+<meta property="og:image" content="https://djzs.ai/og.png?v=4">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://djzs.ai/og.png?v=4">
+<link rel="canonical" href="https://djzs.ai/answers">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+<link rel="alternate" type="application/json" href="/.well-known/x402.json" title="x402 discovery">
+<link rel="alternate" type="application/json" href="https://mcp.djzs.ai/.well-known/agent.json" title="A2A agent card">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is DJZS?","acceptedAnswer":{"@type":"Answer","text":"DJZS checks the reasoning behind a trade before the order goes out. You give it your thesis for a prediction-market bet or a perp or spot trade, in plain words, and it answers PASS, WAIT or FAIL with the reasons. It checks whether the thesis is stated, can be proven wrong and is bounded. It does not place trades and it is not advice."}},{"@type":"Question","name":"What do PASS, WAIT and FAIL mean?","acceptedAnswer":{"@type":"Answer","text":"PASS: nothing failed and the thesis is complete. WAIT: the check could not settle a fact the verdict depends on, so it does not guess; treat it as a no until that fact is written down. FAIL: a rule fired on what the thesis says; do not place it as stated."}},{"@type":"Question","name":"Does a PASS mean the trade will win?","acceptedAnswer":{"@type":"Answer","text":"No. A PASS says the reasoning was complete and free of the listed defects. It does not check that your facts are true, that a quoted price is still live, or that the trade wins. Those stay with you."}},{"@type":"Question","name":"What does the check look for in a prediction-market thesis?","acceptedAnswer":{"@type":"Answer","text":"Four things. Whether the thesis argues the market's own terms: its question, its date and the source that settles it. Whether it names what would prove it wrong before the market settles. Whether the odds have a source someone else can check. And whether the edge is more than agreeing with the crowd, which is advice only and never changes the verdict."}},{"@type":"Question","name":"What does the check look for in a perp or spot trade?","acceptedAnswer":{"@type":"Answer","text":"Whether a reason for the trade is stated, whether the position has a stop or a condition that ends it, whether the data behind it names its source, and whether the trade is only chasing a social signal. A position with no reason, or with no stop and no exit condition, fails."}},{"@type":"Question","name":"Why is a position limit or spend cap not enough for a trading agent?","acceptedAnswer":{"@type":"Answer","text":"A limit controls how large a mistake can get. It does not read why the order exists. An agent can stay inside every limit and still trade a thesis with no source and no way to be wrong. DJZS is the check on the reason, and it runs before the transaction checks you already use."}},{"@type":"Question","name":"Who decides the verdict, an AI model or code?","acceptedAnswer":{"@type":"Answer","text":"Code. A language model reads the thesis three times and only reports facts as present, absent or unknown. If the readings disagree, the fact is unknown. Fixed, published rules then compute the verdict with no model, no network and no clock, so the same facts always give the same verdict and the same hash."}},{"@type":"Question","name":"How much does it cost?","acceptedAnswer":{"@type":"Answer","text":"The check is free on this site: three a day per browser, no wallet. A paid check costs 2.00 USDC on Base and adds a permanent public record that the thesis was checked first, whatever the verdict."}},{"@type":"Question","name":"How does an AI agent use DJZS?","acceptedAnswer":{"@type":"Answer","text":"Two ways. Send one HTTP POST to https://mcp.djzs.ai/try/verdict for a free verdict, or connect over MCP at https://mcp.djzs.ai/mcp and call verify_pm_trade or verify_perp_trade for a paid check with a record. On WAIT or FAIL the agent halts and nothing executes."}},{"@type":"Question","name":"Has DJZS been shown to improve trading results?","acceptedAnswer":{"@type":"Answer","text":"No, and no such claim is made. Measured: the same thesis replayed gets the same verdict 95 to 100% of the time on the test sets. Not measured: whether a verdict carries information about how a trade resolves. A pre-registered study reads that at 100 graded records, and the result will be published on the rules page whichever way it goes."}},{"@type":"Question","name":"Can I check a DJZS receipt without trusting DJZS?","acceptedAnswer":{"@type":"Answer","text":"Yes. Paste the receipt at djzs.ai/verify. The page looks up the payment and the public record on Base and tells you whether they match. It does not ask DJZS."}}]}</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/" aria-label="DJZS home"><span aria-hidden="true">&gt;_</span><span>DJZS<span class="dot">.</span></span></a>
+    <nav class="site" aria-label="Site"><a href="/#idea">Check a thesis</a><a href="/verify">Verify</a><a href="/docs">Docs &rarr;</a></nav>
+  </header>
+  <header>
+    <p class="path"><span class="p">~/djzs/answers</span> $ cat answers<span class="cursor"></span></p>
+    <h1>Answers</h1>
+    <p class="lede">Short, plain answers about checking a trade thesis before you place it. <b>Every technical detail is in the docs.</b> To use the check, <a href="/#idea">paste your thesis</a>.</p>
+  </header>
+
+  <section class="qa">
+    <h2>What is DJZS?</h2>
+    <p>DJZS checks the reasoning behind a trade before the order goes out. You give it your thesis for a prediction-market bet or a perp or spot trade, in plain words, and it answers PASS, WAIT or FAIL with the reasons. It checks whether the thesis is stated, can be proven wrong and is bounded. It does not place trades and it is not advice.</p>
+    <p class="more"><a href="/#idea">Check a thesis &rarr;</a></p>
+  </section>
+
+  <section class="qa">
+    <h2>What do PASS, WAIT and FAIL mean?</h2>
+    <p>PASS: nothing failed and the thesis is complete. WAIT: the check could not settle a fact the verdict depends on, so it does not guess; treat it as a no until that fact is written down. FAIL: a rule fired on what the thesis says; do not place it as stated.</p>
+    <p class="more"><a href="/docs/concepts/verdicts">How a verdict is decided &rarr;</a></p>
+  </section>
+
+  <section class="qa">
+    <h2>Does a PASS mean the trade will win?</h2>
+    <p>No. A PASS says the reasoning was complete and free of the listed defects. It does not check that your facts are true, that a quoted price is still live, or that the trade wins. Those stay with you.</p>
+    <p class="more"><a href="/docs/concepts/verdicts">How a verdict is decided &rarr;</a></p>
+  </section>
+
+  <section class="qa">
+    <h2>What does the check look for in a prediction-market thesis?</h2>
+    <p>Four things. Whether the thesis argues the market&#x27;s own terms: its question, its date and the source that settles it. Whether it names what would prove it wrong before the market settles. Whether the odds have a source someone else can check. And whether the edge is more than agreeing with the crowd, which is advice only and never changes the verdict.</p>
+    <p class="more"><a href="/docs/concepts/rulesets">The rules and their weights &rarr;</a></p>
+  </section>
+
+  <section class="qa">
+    <h2>What does the check look for in a perp or spot trade?</h2>
+    <p>Whether a reason for the trade is stated, whether the position has a stop or a condition that ends it, whether the data behind it names its source, and whether the trade is only chasing a social signal. A position with no reason, or with no stop and no exit condition, fails.</p>
+    <p class="more"><a href="/docs/concepts/rulesets">The rules and their weights &rarr;</a></p>
+  </section>
+
+  <section class="qa">
+    <h2>Why is a position limit or spend cap not enough for a trading agent?</h2>
+    <p>A limit controls how large a mistake can get. It does not read why the order exists. An agent can stay inside every limit and still trade a thesis with no source and no way to be wrong. DJZS is the check on the reason, and it runs before the transaction checks you already use.</p>
+    <p class="more"><a href="/builders">For builders &rarr;</a></p>
+  </section>
+
+  <section class="qa">
+    <h2>Who decides the verdict, an AI model or code?</h2>
+    <p>Code. A language model reads the thesis three times and only reports facts as present, absent or unknown. If the readings disagree, the fact is unknown. Fixed, published rules then compute the verdict with no model, no network and no clock, so the same facts always give the same verdict and the same hash.</p>
+    <p class="more"><a href="/docs/concepts/extraction">How the text is read &rarr;</a></p>
+  </section>
+
+  <section class="qa">
+    <h2>How much does it cost?</h2>
+    <p>The check is free on this site: three a day per browser, no wallet. A paid check costs 2.00 USDC on Base and adds a permanent public record that the thesis was checked first, whatever the verdict.</p>
+    <p class="more"><a href="/#idea">Check a thesis, free &rarr;</a></p>
+  </section>
+
+  <section class="qa">
+    <h2>How does an AI agent use DJZS?</h2>
+    <p>Two ways. Send one HTTP POST to https://mcp.djzs.ai/try/verdict for a free verdict, or connect over MCP at https://mcp.djzs.ai/mcp and call verify_pm_trade or verify_perp_trade for a paid check with a record. On WAIT or FAIL the agent halts and nothing executes.</p>
+    <p class="more"><a href="/docs/agents/free-check">Free check for agents &rarr;</a></p>
+  </section>
+
+  <section class="qa">
+    <h2>Has DJZS been shown to improve trading results?</h2>
+    <p>No, and no such claim is made. Measured: the same thesis replayed gets the same verdict 95 to 100% of the time on the test sets. Not measured: whether a verdict carries information about how a trade resolves. A pre-registered study reads that at 100 graded records, and the result will be published on the rules page whichever way it goes.</p>
+    <p class="more"><a href="/docs/measured">What is measured &rarr;</a></p>
+  </section>
+
+  <section class="qa">
+    <h2>Can I check a DJZS receipt without trusting DJZS?</h2>
+    <p>Yes. Paste the receipt at djzs.ai/verify. The page looks up the payment and the public record on Base and tells you whether they match. It does not ask DJZS.</p>
+    <p class="more"><a href="/verify">Check a receipt &rarr;</a></p>
+  </section>
+
+  <footer>
+    <div class="k"><b>source of truth</b>: <a href="https://github.com/SIFR0-dev/djzs-AI">github.com/SIFR0-dev/djzs-AI</a></div>
+            <div class="k"><b>site</b>: <a href="/docs">docs</a> · <a href="/answers">answers</a> · <a href="/scan">scan room</a> · <a href="/build">services</a> · <a href="https://github.com/SIFR0-dev/djzs-AI/issues">support</a> · <a href="/legal">legal</a> · <a href="/terms">terms</a> · <a href="https://x.com/Djzs_ai">X @Djzs_ai</a></div>
+    <p class="sig"><span class="p">END_TRANSMISSION.</span> // djzs.ai/answers · audit before act</p>
+  </footer>
+</div>
+</body>
+</html>
