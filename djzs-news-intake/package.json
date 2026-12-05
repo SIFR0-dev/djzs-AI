@@ -1,8 +1,8 @@
 {
   "name": "djzs-news-intake",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "DJZS news intake (trial). Polls the CryptoPanic posts API on a cron, keeps hashed receipts in D1, and derives a versioned reading queue for the Daily Narrative Scan. Discovery only, never record-bearing.",
+  "description": "DJZS news intake (trial). Polls the CryptoPanic posts API on a cron, keeps hashed receipts in D1, derives a versioned reading queue for the Daily Narrative Scan, and searches Surf's news index once per claim-shaped story. Discovery only, never record-bearing.",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local --show-interactive-dev-session=false",

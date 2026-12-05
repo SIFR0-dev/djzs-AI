@@ -9,7 +9,10 @@
  *      the post's own original URL (same host). Typographic quotes and whitespace are folded; nothing else;
  *   3. every check names its query and states when it ran (never defaulted); a miss names its record, and a
  *      record ending in @<ISO time> (a Surf ledger row) must agree with that time; no check predates the
- *      post or the filing;
+ *      post or the filing. A check that cites this Worker's own Surf search (surf_searches/<id>@<time>) is
+ *      held to that stored row (PKT-v1.3): answered, run at the stated time, the stated words, and made for
+ *      this post or a post in its story. And a Surf miss is refused outright when one of this Worker's own
+ *      Surf answers for the post or its story already lists the post's own article: Surf had it (PKT-v1.3);
  *   4. state: GRADEABLE when a verbatim falsifier is present; VENUE_TIED when a venue is named AND the claim
  *      itself carries a level or a date a venue can settle; else WAIT. A claim with neither is WAIT, never
  *      FAIL (2026-09-17 pre-screen ruling): incomplete, not broken;
@@ -23,9 +26,13 @@
 import type { Config } from "./config";
 import { USER_AGENT } from "./cryptopanic";
 import { DEADLINE, LEVEL, NEWS_RULE_VERSION, normText } from "./rules";
+import { canonicalUrl, checkQueryLabel } from "./surf";
 import { canonical, isoOrNull, sha256Hex } from "./util";
 
-export const PACKET_RULE_VERSION = "DJZS-NEWS-PKT-v1.2";
+// v1.3 (2026-12-01, before any packet was filed): a check citing this Worker's own Surf search is verified
+// against the stored row, and a Surf miss is refused where this Worker's Surf answers already list the post's
+// own article. Nothing else that passed v1.2 is refused.
+export const PACKET_RULE_VERSION = "DJZS-NEWS-PKT-v1.3";
 
 /** Allowed disagreement between the filer's clock and the Worker's when a check time is bounded. */
 export const CHECK_CLOCK_SKEW_MS = 2 * 60_000;
@@ -233,6 +240,64 @@ export async function resolveVenue(ref: string, cfg: Config, now: Date, fetcher:
   return checked(first?.question, first?.active === true ? "active" : null);
 }
 
+/** surf_searches/<id>@<requested_at>: the pointer this Worker hands out for one of its own Surf searches. */
+const WORKER_SURF_REF = /^surf_searches\/(\d+)@(.+)$/;
+
+/**
+ * A check citing this Worker's own Surf search is held to the row it cites (PKT-v1.3). The row, not the filer,
+ * says when the search ran and what it searched, and it must be a search for this post or a post in its story.
+ * A ref to a record kept elsewhere (the terminal's tape ledger) is read as before: its time must agree with
+ * checked_at (validatePacket). Whether Surf "had" the claim stays the filer's call: `found` is not checked.
+ */
+export async function verifyWorkerRefs(db: D1Database, input: Pick<PacketInput, "post_id" | "checks">, postStoryKey: number | null): Promise<string[]> {
+  const errors: string[] = [];
+  for (const [i, c] of input.checks.entries()) {
+    const m = c.ref ? WORKER_SURF_REF.exec(c.ref) : null;
+    if (!m) continue;
+    if (c.source !== "surf_news") {
+      errors.push(`checks[${i}] cites a Surf search, so its source must be surf_news`);
+      continue;
+    }
+    const row = await db
+      .prepare(`SELECT s.id, s.post_id, s.query, s.from_date, s.requested_at, s.outcome, d.story_key FROM surf_searches s LEFT JOIN derived d ON d.post_id = s.post_id AND d.rule_version = ?2 WHERE s.id = ?1`)
+      .bind(Number(m[1]), NEWS_RULE_VERSION)
+      .first<{ id: number; post_id: number; query: string; from_date: string; requested_at: string; outcome: string; story_key: number | null }>();
+    if (!row) {
+      errors.push(`checks[${i}].ref: this intake has no Surf search ${m[1]}`);
+      continue;
+    }
+    if (row.outcome !== "ok") errors.push(`checks[${i}].ref: Surf search ${row.id} did not complete (${row.outcome}), so it checked nothing`);
+    if (m[2] !== row.requested_at || c.checked_at !== row.requested_at) errors.push(`checks[${i}]: Surf search ${row.id} ran at ${row.requested_at}; its ref and checked_at must both say so`);
+    const label = checkQueryLabel(row.query, row.from_date);
+    if (c.query !== label) errors.push(`checks[${i}].query must be the search's own words, as the Worker states them: ${label}`);
+    if (row.post_id !== input.post_id && !(postStoryKey != null && row.story_key === postStoryKey)) errors.push(`checks[${i}].ref: Surf search ${row.id} was made for post ${row.post_id}, which is neither this post nor in its story`);
+  }
+  return errors;
+}
+
+/**
+ * The one "found" the Worker can establish without judgment: one of its own Surf answers for this post, or for a
+ * post in its story, lists this post's own article (same link, tracking parameters aside). Then Surf had it, and a
+ * miss cannot be filed, whichever search the filer cites (PKT-v1.3). Null when no answer lists it.
+ */
+export async function surfListedThePost(db: D1Database, post: { id: number; original_url: string | null; story_key: number | null }): Promise<{ search_id: number; rank: number } | null> {
+  const own = canonicalUrl(post.original_url);
+  if (!own) return null;
+  const rows = (
+    await db
+      .prepare(
+        `SELECT h.search_id, h.rank, h.url FROM surf_hits h JOIN surf_searches s ON s.id = h.search_id
+         LEFT JOIN derived d ON d.post_id = s.post_id AND d.rule_version = ?3
+         WHERE s.outcome = 'ok' AND h.url IS NOT NULL AND (s.post_id = ?1 OR (?2 IS NOT NULL AND d.story_key = ?2))
+         ORDER BY h.search_id, h.rank LIMIT 5000`,
+      )
+      .bind(post.id, post.story_key, NEWS_RULE_VERSION)
+      .all<{ search_id: number; rank: number; url: string }>()
+  ).results;
+  const hit = rows.find((r) => canonicalUrl(r.url) === own);
+  return hit ? { search_id: hit.search_id, rank: hit.rank } : null;
+}
+
 export function missedByAll(checks: PacketCheck[], compareSources: string[]): boolean {
   return compareSources.every((s) => checks.some((c) => c.source === s && c.found === false));
 }
@@ -278,10 +343,19 @@ export async function createPacket(db: D1Database, cfg: Config, body: unknown, n
   const v = validatePacket(body, cfg, now);
   if (!v.ok) return { status: 400, body: { error: "invalid", details: v.errors } };
   const input = v.input;
-  const post = await db.prepare(`SELECT id, title, description, original_url, item_sha256, first_seen_at FROM posts WHERE id = ?1`).bind(input.post_id).first<PostForPacket>();
+  const post = await db
+    .prepare(`SELECT p.id, p.title, p.description, p.original_url, p.item_sha256, p.first_seen_at, d.story_key FROM posts p LEFT JOIN derived d ON d.post_id = p.id AND d.rule_version = ?2 WHERE p.id = ?1`)
+    .bind(input.post_id, NEWS_RULE_VERSION)
+    .first<PostForPacket & { story_key: number | null }>();
   if (!post) return { status: 404, body: { error: "post not found in this intake", post_id: input.post_id } };
   const ev = evaluatePacket(input, post, cfg.compareSources, now);
   if (!ev.ok) return { status: 422, body: { error: "packet gate refused", details: ev.errors } };
+  const refErrors = await verifyWorkerRefs(db, input, post.story_key);
+  if (refErrors.length) return { status: 422, body: { error: "packet gate refused", details: refErrors } };
+  if (input.checks.some((c) => c.source === "surf_news" && c.found === false)) {
+    const had = await surfListedThePost(db, post);
+    if (had) return { status: 422, body: { error: "packet gate refused", details: [`Surf search ${had.search_id} lists this post's own article at rank ${had.rank}: Surf had it, so the surf_news check is found, not a miss`] } };
+  }
   let venueCheck: VenueCheck | null = null;
   if (input.venue_ref) {
     const vr = await resolveVenue(input.venue_ref, cfg, now, fetcher);
