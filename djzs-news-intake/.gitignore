@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+# Local secrets and admin config. NEVER commit: .dev.vars holds local dev values,
+# .intake.env holds the admin token for scripts/intake.mjs, .secrets.json is the
+# one-shot file `wrangler secret bulk` reads (scripts/intake.mjs deletes it after).
+.dev.vars
+.intake.env
+.secrets.json
+# Trial exports written by `scripts/intake.mjs export --out`. Feed text is third-party
+# content: it stays on the operator's disk, never in this public repo.
+exports/
