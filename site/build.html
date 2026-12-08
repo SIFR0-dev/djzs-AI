@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DJZS Build: make your API payable by AI agents</title>
-<meta name="description" content="Fixed scope, fixed price. I make your API something AI agents can find, call and pay for, with a public receipt on every paid call. You hold every key. From $400.">
+<meta name="description" content="Fixed scope, fixed price. I make your API something AI agents can find, call and pay for, with a public receipt on every paid call. You hold every key. From $250.">
   <link rel="preload" href="/assets/fonts/JetBrainsMono-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/fonts.css">
 <style>
@@ -51,6 +51,8 @@
   .pack ul{list-style:none;margin:12px 0 0;padding:0;color:var(--muted);font-size:14px}.pack li{padding:3px 0 3px 18px;position:relative}.pack li::before{content:"+";position:absolute;left:0;color:var(--pass)}
   details{margin-top:auto;padding-top:14px;font-size:13.5px}summary{cursor:pointer;color:var(--pass);width:max-content;max-width:100%}summary:hover{color:var(--text)}
   details p{color:var(--muted);margin-top:8px}
+  .pack .eyebrow{margin:0 0 6px;color:var(--muted);font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+  @media (min-width:760px){.pack.entry{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto 1fr;column-gap:28px;align-content:start}.pack.entry>:not(ul):not(details){grid-column:1}.pack.entry ul{grid-column:2;grid-row:1/span 5;margin-top:0;align-self:start}.pack.entry details{grid-column:1/-1}}
 
   .terms{display:grid;gap:0;border:1px solid var(--rule);margin:14px 0 0}@media (min-width:760px){.terms{grid-template-columns:repeat(4,1fr)}}
   .terms p{padding:14px 16px;border-top:1px solid var(--rule);font-size:14.5px}.terms p:first-child{border-top:0}
@@ -77,7 +79,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DJZS">
 <meta property="og:title" content="DJZS Build: make your API payable by AI agents">
-<meta property="og:description" content="Fixed scope, fixed price. I make your API something AI agents can find, call and pay for, with a public receipt on every paid call. You hold every key. From $400.">
+<meta property="og:description" content="Fixed scope, fixed price. I make your API something AI agents can find, call and pay for, with a public receipt on every paid call. You hold every key. From $250.">
 <meta property="og:url" content="https://djzs.ai/build">
 <meta property="og:image" content="https://djzs.ai/og.png?v=4">
 <meta property="og:image:width" content="1200">
@@ -103,13 +105,27 @@
       <p class="path">BUILD</p>
       <h1 id="h1">Make your API payable by AI agents.</h1>
       <p class="lede">I add what your API is missing: a way for agents to find it, call it and pay for it. Fixed price. Two weeks. You hold every key.</p>
-      <p class="cta"><a class="btn" href="#start">Start with three lines</a><span>From $400. A yes or no on fit within one working day.</span></p>
+      <p class="cta"><a class="btn" href="#start">Start with three lines</a><span>From $250. A yes or no on fit within one working day.</span></p>
       <nav class="jump" aria-label="On this page"><a href="#packages">Packages and prices</a><a href="#terms">Terms</a><a href="#steps">How it runs</a><a href="#proof">Proof</a><a href="#start">Start</a></nav>
     </section>
 
     <section id="packages" aria-labelledby="h-packs">
       <h2 id="h-packs">Packages and prices</h2>
       <div class="packs">
+        <article class="pack entry">
+          <p class="eyebrow">Not sure what you need? Start here.</p>
+          <h3>Readiness audit</h3>
+          <p class="price">$250<small>2 working days</small></p>
+          <p class="what">Find out why AI assistants and agents miss your product, and what to fix first.</p>
+          <ul>
+            <li>Whether search engines and AI assistants can reach and read you</li>
+            <li>Your agent files checked against the current standards</li>
+            <li>Every directory you are missing, with the step to get in</li>
+            <li>A ranked fix list, with the five fixes to do first</li>
+            <li>The fee counts toward any package booked within 30 days</li>
+          </ul>
+          <details><summary>What exactly is checked</summary><p>Live requests to your public pages as Googlebot, Bingbot, GPTBot, OAI-SearchBot, ClaudeBot and PerplexityBot. Titles, descriptions, canonical links, structured data and sitemap dates. Your llms.txt, /.well-known/x402.json, A2A agent card, MCP server card and OpenAPI, read against the current specs. Listings checked include the official MCP Registry, Glama, x402scan and the CDP Bazaar. Stale or conflicting claims across your site, your repo and those listings. Public surfaces only, so no access, keys or logins are needed. Delivered as a written report with the evidence for each finding.</p></details>
+        </article>
         <article class="pack">
           <h3>Agent-ready API</h3>
           <p class="price">$3,500<small>10 working days</small></p>
@@ -199,6 +215,7 @@
           <li>Who should be able to call it: people, your own agents, or anyone's agents.</li>
           <li>When you need it live.</li>
         </ol>
+        <p class="muted" style="margin-top:14px">For a readiness audit, one line is enough: the address of your site or API.</p>
         <p class="cta"><a class="btn" href="https://x.com/Djzs_ai" rel="noopener">Send them to @Djzs_ai on X</a><span>A yes or no within one working day, a scope sheet within three. Two engagements at a time.</span></p>
       </div>
     </section>
