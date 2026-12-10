@@ -10,6 +10,7 @@ import { anchorPolCertificate, buildIrysUploadFn } from "./pol-certificate"
 import { renderTargetSystem, verifyTargetSystemClaim, canonicalTargetSystemMessage, TARGET_SYSTEM_CLAIM_VERSION, UNVERIFIED_PREFIX } from "./target-system"
 import { correctionsFor } from "./corrections"
 import { makeCorrectionAnchorHandler, CORRECTION_ANCHOR_PATH } from "./correction-route"
+import { makeDstAnchorHandler, DST_ANCHOR_PATH } from "./dst-anchor-route"
 
 /**
  * Minimum scored audits before query_agent_trust reports a rate at all.
@@ -124,6 +125,8 @@ interface Env {
   IRYS_NODE_URL?: string
   /** Q3 study: bearer for POST /q3/anchor. SECRET. Absent => route returns 503 (anchoring disabled). */
   DJZS_Q3_ANCHOR_KEY?: string
+  /** DST documents (receipts, freezes): bearer for POST /dst/anchor. SECRET, separate from the Q3 key. Absent => 503. */
+  DJZS_DST_ANCHOR_KEY?: string
   /** CDP facilitator API key id (A10). SECRET, request-scoped. Absent => paid tool cannot settle. */
   CDP_API_KEY_ID?: string
   MPP_SECRET_KEY?: string
@@ -1163,6 +1166,20 @@ const classifyRpcError = (s: unknown): string => {
  * it corrects.
  */
 app.post(CORRECTION_ANCHOR_PATH, makeCorrectionAnchorHandler(DEFAULT_IRYS_NODE_URL))
+
+/**
+ * POST /dst/anchor — anchor DST documents (thesis receipts, claim freezes) published
+ * on djzs.io. Handler and the single payload derivation live in dst-anchor-route.ts
+ * and dst-anchor.ts; test/dst-anchor.test.mjs drives them offline and asserts this
+ * line exists.
+ *
+ * Distinct from /q3/anchor on purpose: that route tags its uploads DJZS-Q3 and feeds
+ * the preregistered study's anchor register, so a DST item sent through it would sit
+ * inside the study's public record. Own key (DJZS_DST_ANCHOR_KEY), own tags
+ * (Protocol DST, application-id DJZS-DST), own register (djzs.io/anchors.json).
+ * Shared machinery only: IRYS_UPLOAD_KEY stays in the Worker.
+ */
+app.post(DST_ANCHOR_PATH, makeDstAnchorHandler(DEFAULT_IRYS_NODE_URL))
 
 app.get("/health/writer", async (c) => {
   const diag = describeWriterKey(c.env.DJZS_WRITER_KEY)
