@@ -1,0 +1,50 @@
+[
+  {
+    "at": "2026-12-07T02:32:51.143Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "Bitcoin realized price 43,769",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-06",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-07T22:12:58.936Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "Bitcoin developers post-quantum draft proposals January 2027",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-06",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-07T23:16:08.217Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "zksync hash-based proof year-end",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-06",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  }
+]

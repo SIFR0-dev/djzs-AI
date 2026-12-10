@@ -1,0 +1,114 @@
+[
+  {
+    "at": "2026-12-03T04:14:05.780Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "Tom Lee Fundstrat bitcoin new highs 2027",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-02",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-03T04:14:34.579Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "Geoff Kendrick $500K Bitcoin target",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-02",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-03T15:26:40.454Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "Solana Foundation March 31 2027 post-quantum",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-02",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-03T16:16:07.798Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "stackersatoshi bitcoin dominance 22 month low",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-02",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-03T16:16:30.131Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "Cointelegraph glassnode largest liquidations five years",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-02",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-03T18:19:50.075Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "WatcherGuru 59% Bitcoin below $50,000",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-02",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-03T22:36:17.469Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "Bitcoin developers post-quantum January 2027",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-02",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  }
+]

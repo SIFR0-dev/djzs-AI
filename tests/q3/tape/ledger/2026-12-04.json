@@ -1,0 +1,50 @@
+[
+  {
+    "at": "2026-12-04T20:29:36.366Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "Base post-quantum Q1 2027",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-03",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-04T20:30:45.048Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "Base post-quantum Q1 2027",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-03",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-04T20:31:25.282Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "EIA Brent $77 2027",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-03",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  }
+]

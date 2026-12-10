@@ -1,0 +1,50 @@
+[
+  {
+    "at": "2026-12-02T22:34:06.331Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "WatcherGuru House vote stock trading ban",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-01",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-02T22:34:42.418Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "CoinShares Bitcoin 90,000 2027",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-01",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  },
+  {
+    "at": "2026-12-02T23:42:55.061Z",
+    "op": "search-news",
+    "args": [
+      "--q",
+      "Bitcoin ninth weekly loss",
+      "--sort-by",
+      "relevance",
+      "--from",
+      "2026-12-01",
+      "--limit",
+      "50"
+    ],
+    "credits": 1,
+    "cached": false
+  }
+]
