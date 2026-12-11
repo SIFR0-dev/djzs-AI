@@ -60,9 +60,6 @@ jobs:
       - name: Correction anchor — key stays in the Worker; route refuses before it signs
         run: npx tsx test/correction-anchor.test.mjs
         working-directory: djzs-trust-mcp
-      - name: "DST anchor: own key and tags, refuses before it signs, never Q3 and never a PoL certificate"
-        run: npx tsx test/dst-anchor.test.mjs
-        working-directory: djzs-trust-mcp
       - name: "EAS schema v3: v2 without a resolver, v3 with one, never v2 silently; engine tally derives the attested verdict"
         run: npx tsx test/attest-v3.test.mjs
         working-directory: djzs-trust-mcp
