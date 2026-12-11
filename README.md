@@ -155,7 +155,7 @@ The deployed Worker exposes three tools over streamable HTTP at `/mcp`:
 |------|--------------|
 | `verify_pm_trade` | Pre-execution audit of a prediction-market thesis (the gate described above). |
 | `query_pol_certificates` | Read prior ProofOfLogic certificates from the Irys datachain. |
-| `query_agent_trust` | LIVE on-chain trust score (subgraph-indexed): totalAudits, failRate, latest verdict, action PROCEED/HALT/NO_HISTORY. |
+| `query_agent_trust` | LIVE on-chain audit record, read directly from the DJZSLogicTrustScore contract on Base: total and scored audits, pass/fail/wait counts, fail rate with a Wilson 95% lower bound (none below 10 scored audits), latest verdict and certificate. Evidence, not a decision. |
 
 ---
 
@@ -174,19 +174,18 @@ The response contract today is: `verdict`, `action`, `risk_score`, `flags`, `unk
 `disagreements` (the per-field sample-agreement telemetry), `verdict_hash`, `extraction_failsafe`,
 `in_scope`, and taxonomy versions.
 
-### Known divergence: the subgraph's raw `failCount` counts WAIT as FAIL
+### Where the trust record comes from
 
-`query_agent_trust` excludes WAIT verdicts from both sides of the fail rate and reports them as
-`wait_count`. **Anyone reading the subgraph directly, rather than through the tool, gets a
-different answer.** `djzs-subgraph/src/trust-score.ts` `handleScoreUpdated` increments
-`failCount` on an `else` branch (`verdict == "PASS"` / else), so a WAIT — an abstention, not a
-failure — lands in `failCount` and inflates the rate for any agent that ever received one.
+Since 2026-12-11 `query_agent_trust` reads the DJZSLogicTrustScore contract on Base directly
+(`djzs-trust-mcp/src/trust-read.ts`): every stored audit for the agent, through Multicall3, pinned
+to one block that the response names. It no longer reads the subgraph. The Subgraph Studio
+development endpoint it used was archived by Studio (unpublished, over 45 days old, unqueried for
+30 days), and the tool failed every lookup until this change.
 
-The Worker recomputes from per-audit verdicts, so the tool is right. The indexed counters are
-not, and they stay that way until the mapping is corrected and re-indexed. Both numbers are
-returned side by side (`subgraph_counters`, labelled) so the discrepancy is visible rather than
-discovered. Tracked as a follow-up; deliberately not folded into the read-layer fix, because a
-mapping change needs a subgraph redeploy and a re-index.
+WAIT verdicts are excluded from both sides of the fail rate and reported as `wait_count`. The
+counts come from each record's own verdict. `djzs-subgraph/src/trust-score.ts` still increments
+`failCount` on an `else` branch, so anyone reading that subgraph's counters directly gets a rate
+inflated by every WAIT; the tool does not use them.
 
 ---
 
