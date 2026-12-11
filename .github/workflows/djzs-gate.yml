@@ -90,6 +90,9 @@ jobs:
       - name: Error hygiene — the shape rules (reasonCode, scrub, logFault) and the app's own error handler
         run: npx tsx test/safe-error.test.mjs
         working-directory: djzs-trust-mcp
+      - name: "Trust read: query_agent_trust reads the trust contract on Base at one pinned block; WAIT is never a FAIL; RPC faults are fixed codes (offline)"
+        run: npx tsx test/trust-read.test.mjs
+        working-directory: djzs-trust-mcp
       - name: "Source check (DJZS-SRC-v0.2): typed routes, verbatim-passage gate, figure checks, fixed codes; verdict and verdict_hash unchanged by it (offline)"
         run: npx tsx test/source-check.test.ts
         working-directory: djzs-trust-mcp

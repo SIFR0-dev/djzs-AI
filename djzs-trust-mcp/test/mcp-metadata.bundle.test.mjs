@@ -19,6 +19,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { Miniflare } from "miniflare"
+import { answerTrustRead, HISTORY_13 } from "./trust-rpc-stub.mjs"
 
 setTimeout(() => { console.error("MCP-METADATA: TIMEOUT after 180s"); process.exit(1) }, 180_000).unref()
 
@@ -53,9 +54,9 @@ const pub = kp.publicKey.export({ format: "der", type: "spki" }).subarray(-32)
 const CDP_SECRET = Buffer.concat([seed, pub]).toString("base64")
 const TOML = readFileSync(path.resolve(import.meta.dirname, "..", "wrangler.toml"), "utf8")
 
-const mode = { extraction: "pm", subgraph: "ok" }
+const mode = { extraction: "pm", trust: "ok" }
 const jres = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } })
-const audits = [...Array(9).fill({ verdict: "PASS" }), ...Array(3).fill({ verdict: "FAIL" }), { verdict: "WAIT" }]
+const TRUST_HEAD = 50_000_123n
 
 const mf = new Miniflare({
   modules: true,
@@ -70,14 +71,13 @@ const mf = new Miniflare({
     DJZS_WRITER_KEY: "0x" + "22".repeat(32),
     IRYS_UPLOAD_KEY: "0x" + "33".repeat(32),
     BASE_RPC_URL: "https://rpc.stub.invalid/",
-    SUBGRAPH_URL: "https://subgraph.stub.invalid/",
     CDP_API_KEY_ID: "organizations/stub/apiKeys/stub",
     CDP_API_KEY_SECRET: CDP_SECRET,
   },
   d1Databases: { TELEMETRY: "local-telemetry" },
   outboundService: async (req) => {
     const u = new URL(req.url)
-    await req.arrayBuffer().catch(() => {})
+    const bodyText = await req.text().catch(() => "")
     if (u.host === "facilitator.test" || u.host === "api.cdp.coinbase.com") {
       const p = u.pathname.replace(/^.*\//, "")
       if (p === "supported") return jres({ kinds: [{ x402Version: 2, scheme: "exact", network: "eip155:8453" }], extensions: [], signers: {} })
@@ -85,9 +85,13 @@ const mf = new Miniflare({
       if (p === "settle") return jres({ success: true, payer: PAYER, transaction: TX, network: "eip155:8453" })
     }
     if (u.host === "api.anthropic.com") return jres({ content: [{ type: "text", text: JSON.stringify(mode.extraction === "perp" ? PERP_X : PM_X) }] })
-    if (u.host === "subgraph.stub.invalid") {
-      if (mode.subgraph === "none") return jres({ data: { agent: null } })
-      return jres({ data: { agent: { id: AGENT, totalAudits: 13, passCount: 9, failCount: 4, latestVerdict: "PASS", latestRiskScore: 10, audits, flags: [{ code: "DJZS-S01" }] } } })
+    // BASE_RPC_URL: answers the trust read (query_agent_trust) as Base would; every other RPC call,
+    // the score writer's included, is refused exactly as before.
+    if (u.host === "rpc.stub.invalid") {
+      let msg = null
+      try { msg = JSON.parse(bodyText) } catch { /* refused below */ }
+      const answer = msg && !Array.isArray(msg) ? answerTrustRead(msg, { history: mode.trust === "none" ? [] : HISTORY_13, head: TRUST_HEAD }) : null
+      if (answer) return jres(answer)
     }
     if (u.host === "uploader.irys.xyz" || u.host === "devnet.irys.xyz") {
       if (u.pathname.endsWith("/graphql")) return jres({ data: { transactions: { edges: [{ node: { id: "A".repeat(43), timestamp: 1763600000000, tags: [{ name: "verdict", value: "PASS" }, { name: "tier", value: "micro" }, { name: "audit-id", value: "00000000-0000-4000-8000-000000000000" }] } }] } } })
@@ -162,10 +166,13 @@ try {
   check("query_pol_certificates", ok(pol) && pol.body.result.structuredContent.total_returned === 1, pol.text.slice(0, 300))
   const trust = await rpc(h, "tools/call", { name: "query_agent_trust", arguments: { agentAddress: AGENT } })
   check("query_agent_trust (OK)", ok(trust) && trust.body.result.structuredContent.status === "OK", trust.text.slice(0, 300))
-  mode.subgraph = "none"
+  const tsc = trust.body.result?.structuredContent ?? {}
+  check("query_agent_trust reads the trust contract: 9 PASS, 3 FAIL, 1 WAIT, pinned 3 blocks behind the head", tsc.pass_count === 9 && tsc.fail_count === 3 && tsc.wait_count === 1 && tsc.source?.contract === "0xB3324D07A8713b354435FF0e2A982A504e81b137" && tsc.source?.block === Number(TRUST_HEAD - 3n), JSON.stringify(tsc).slice(0, 300))
+  check("query_agent_trust: the latest certificate links to the Irys gateway", tsc.latest_certificate?.url === `https://gateway.irys.xyz/${"A".repeat(43)}2`, JSON.stringify(tsc.latest_certificate))
+  mode.trust = "none"
   const none = await rpc(h, "tools/call", { name: "query_agent_trust", arguments: { agentAddress: AGENT } })
   check("query_agent_trust (no_history)", ok(none) && none.body.result.structuredContent.status === "no_history", none.text.slice(0, 300))
-  mode.subgraph = "ok"
+  mode.trust = "ok"
   const free = await rpc(h, "tools/call", { name: "check_thesis", arguments: { kind: "prediction_market", thesis: "Kalshi, BTC closes above 70000 by Aug 29. Buying YES with 250 dollars because ETF inflows keep compounding. Gut feel, roughly a 60 percent chance. I am out on a daily close below 66000." } })
   check("check_thesis: an unpaid call returns a verdict as structuredContent, free and not attested", ok(free) && free.body.result.structuredContent.status === "OK" && typeof free.body.result.structuredContent.verdict === "string" && free.body.result.structuredContent.free === true && free.body.result.structuredContent.attested === false, free.text.slice(0, 400))
   const pm = await paidCall(h, "verify_pm_trade", { intent: PM_INTENT })

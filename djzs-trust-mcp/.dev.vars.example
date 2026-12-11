@@ -26,10 +26,8 @@ CDP_API_KEY_SECRET="<cdp-api-key-secret>"
 DJZS_WRITER_KEY="<evm-private-key-hex>"
 # Optional Base RPC for the score write; defaults to https://mainnet.base.org.
 # BASE_RPC_URL="https://..."
-# DJZS subgraph GraphQL query URL (Phase 3) for query_agent_trust. The Graph
-# Studio dev URL carries an API key, so treat it as a SECRET. Absent =>
-# query_agent_trust reports "unavailable". Production: wrangler secret put SUBGRAPH_URL
-SUBGRAPH_URL="<graph-studio-query-url>"
+# query_agent_trust reads the trust contract over the same Base RPC (BASE_RPC_URL,
+# then the public fallbacks). SUBGRAPH_URL is no longer read (2026-12-11).
 
 # ── BASE SEPOLIA ROUND-TRIP SCOPE (2026-08-10, test/x402-roundtrip.mjs) ──────
 # For the HTTP x402 round trip, .dev.vars holds EXACTLY three concerns

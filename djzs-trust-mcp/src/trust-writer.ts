@@ -46,7 +46,7 @@ const DEFAULT_BASE_RPC = "https://mainnet.base.org"
  */
 const FALLBACK_BASE_RPCS = ["https://mainnet.base.org", "https://base-rpc.publicnode.com"] as const
 
-function buildBaseTransport(rpcUrl: string | undefined) {
+export function buildBaseTransport(rpcUrl: string | undefined) {
   const urls = rpcUrl ? [rpcUrl, ...FALLBACK_BASE_RPCS.filter((u) => u !== rpcUrl)] : [...FALLBACK_BASE_RPCS]
   return fallback(
     urls.map((u) => http(u, { retryCount: 2, retryDelay: 250, timeout: 10_000 })),

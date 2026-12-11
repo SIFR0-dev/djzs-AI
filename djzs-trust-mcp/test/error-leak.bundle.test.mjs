@@ -78,7 +78,7 @@ const TOML = readFileSync(path.resolve(import.meta.dirname, "..", "wrangler.toml
 if (!/^compatibility_date\s*=/m.test(TOML)) throw new Error("wrangler.toml has no compatibility_date")
 
 // ── stub world ──────────────────────────────────────────────────────────────────────
-const mode = { supported: "ok", verify: "ok", settle: "ok", anthropic: "ok", extraction: "pm", subgraph: "500", irysGraphql: "errors", irysUpload: "500" }
+const mode = { supported: "ok", verify: "ok", settle: "ok", anthropic: "ok", extraction: "pm", rpc: "500", irysGraphql: "errors", irysUpload: "500" }
 const hits = { settle: 0 }
 const blocked = new Set()
 const jres = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } })
@@ -96,7 +96,6 @@ const mk = (extraBindings = {}) => new Miniflare({
     DJZS_WRITER_KEY: "0x" + "22".repeat(32),
     IRYS_UPLOAD_KEY: "0x" + "33".repeat(32),
     BASE_RPC_URL: SENTINEL_URL,
-    SUBGRAPH_URL: SENTINEL_URL + "/subgraph",
     CDP_API_KEY_ID: "organizations/stub/apiKeys/stub",
     CDP_API_KEY_SECRET: CDP_SECRET,
     ...extraBindings,
@@ -122,10 +121,16 @@ const mk = (extraBindings = {}) => new Miniflare({
         : jres({ content: [{ type: "text", text: JSON.stringify(mode.extraction === "perp" ? PERP_X : PM_X) }] })
     }
     if (u.host === "rpc.sentinel.invalid") {
-      if (u.pathname.endsWith("/subgraph")) {
-        if (mode.subgraph === "badjson") return new Response(`<html>${SENTINEL_URL}`, { status: 200 })
-        if (mode.subgraph === "nullrow") return jres({ data: { agent: { id: "x", totalAudits: 1, audits: [null], flags: [] } } })
-        return mode.subgraph === "graphql" ? jres({ errors: [{ message: `boom ${SENTINEL_URL}` }] }) : new Response(`subgraph said no ${SENTINEL_URL}`, { status: 500 })
+      // BASE_RPC_URL. Default: HTTP 500 carrying the sentinel (the score writer and /health/writer
+      // depend on this). The other modes exist for query_agent_trust's contract read.
+      let msg = null
+      if (mode.rpc !== "500") { try { msg = JSON.parse(await req.text()) } catch { /* answered below */ } }
+      if (mode.rpc === "badjson") return new Response(`<html>${SENTINEL_URL}`, { status: 200 })
+      if (mode.rpc === "rpcerror") return jres({ jsonrpc: "2.0", id: msg?.id ?? 1, error: { code: -32603, message: `boom ${SENTINEL_URL}` } })
+      if (mode.rpc === "garbage") {
+        // A head the read can pin to, then bytes that are not a uint256 for every eth_call.
+        if (msg?.method === "eth_blockNumber") return jres({ jsonrpc: "2.0", id: msg.id, result: "0x2faf0bb" })
+        if (msg?.method === "eth_call") return jres({ jsonrpc: "2.0", id: msg.id, result: "0x1234" })
       }
       return new Response(`rpc said no ${SENTINEL_URL}`, { status: 500 })
     }
@@ -255,16 +260,16 @@ try {
     check("NO part of the sentinel (and no provider host)", !leaked(o.text, o.headers), o.text.slice(0, 240))
   }
 
-  console.log("8. /mcp free tools: the subgraph fails twice (HTTP 500, then GraphQL errors), the Irys index returns errors")
+  console.log("8. /mcp free tools: the Base RPC fails twice (HTTP 500 on every endpoint, then a JSON-RPC error carrying the sentinel), the Irys index returns errors")
   {
     const h = await mcpSession()
     let o = await mcpCall(h, "query_agent_trust", { agentAddress: PAYER })
-    check("query_agent_trust, HTTP 500 upstream: detail subgraph_http_500", /subgraph_http_500/.test(o.tool), o.tool.slice(0, 200))
+    check("query_agent_trust, HTTP 500 on every endpoint: detail trust_rpc_unavailable", /trust_rpc_unavailable/.test(o.tool) && o.body.result?.isError === true, o.tool.slice(0, 200))
     check("NO part of the sentinel", !leaked(o.text, o.headers), o.text.slice(0, 200))
-    mode.subgraph = "graphql"
+    mode.rpc = "rpcerror"
     o = await mcpCall(h, "query_agent_trust", { agentAddress: PAYER })
-    mode.subgraph = "500"
-    check("query_agent_trust, GraphQL errors upstream: detail subgraph_graphql_error", /subgraph_graphql_error/.test(o.tool), o.tool.slice(0, 200))
+    mode.rpc = "500"
+    check("query_agent_trust, a JSON-RPC error whose message carries the sentinel: detail trust_rpc_unavailable", /trust_rpc_unavailable/.test(o.tool), o.tool.slice(0, 200))
     check("NO part of the sentinel", !leaked(o.text, o.headers), o.text.slice(0, 200))
     o = await mcpCall(h, "query_pol_certificates", { limit: 1 })
     check("query_pol_certificates, errors upstream: the code irys_graphql_error", /irys_graphql_error/.test(o.tool), o.tool.slice(0, 200))
@@ -375,21 +380,22 @@ try {
     o = await mcpCall(h, "query_pol_certificates", { limit: 1 })
     mode.irysGraphql = "errors"
     check("query_pol_certificates: an exception outside its own try becomes the fixed TOOL_ERROR", /TOOL_ERROR/.test(o.tool) && o.body.result?.isError === true, o.tool.slice(0, 200))
-    // query_agent_trust: a malformed subgraph row throws OUTSIDE the tool's own try
-    const realSub = mode.subgraph
-    mode.subgraph = "nullrow"
+    // query_agent_trust has no unguarded step left: every read and decode sits inside readAgentTrust's
+    // try, and what it returns is typed by the ABI. Bytes that are not a record become its own code.
+    const realRpc = mode.rpc
+    mode.rpc = "garbage"
     o = await mcpCall(h, "query_agent_trust", { agentAddress: PAYER })
-    mode.subgraph = realSub
-    check("query_agent_trust: an exception outside its own try becomes the fixed TOOL_ERROR", /TOOL_ERROR/.test(o.tool) && o.body.result?.isError === true, o.tool.slice(0, 200))
+    mode.rpc = realRpc
+    check("query_agent_trust: bytes that are not a record -> trust_record_unreadable, nothing echoed", /trust_record_unreadable/.test(o.tool) && o.body.result?.isError === true && !leaked(o.text, o.headers), o.tool.slice(0, 200))
   }
 
   console.log("15. paths the stub world used to never reach (an unreadable answer, a non-2xx index, a decline with free text, the real writer failing)")
   {
     const h = await mcpSession()
-    mode.subgraph = "badjson" // .json() throws INSIDE the tool's try: its own catch answers
+    mode.rpc = "badjson" // an HTML page where JSON-RPC belongs: the read's own catch answers
     let o = await mcpCall(h, "query_agent_trust", { agentAddress: PAYER })
-    mode.subgraph = "500"
-    check("query_agent_trust: an unreadable subgraph answer -> subgraph_unreachable, no body echoed", /subgraph_unreachable/.test(o.tool) && !leaked(o.text, o.headers), o.tool.slice(0, 200))
+    mode.rpc = "500"
+    check("query_agent_trust: an unreadable RPC answer -> trust_rpc_unavailable, no body echoed", /trust_rpc_unavailable/.test(o.tool) && !leaked(o.text, o.headers), o.tool.slice(0, 200))
     mode.irysGraphql = "500"
     o = await mcpCall(h, "query_pol_certificates", { limit: 1 })
     mode.irysGraphql = "errors"

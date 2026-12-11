@@ -3,7 +3,7 @@
  *
  * Why: viem's HttpRequestError begins "HTTP request failed.\n\nURL: <rpc url>", and a provider
  * URL embeds its API key (CLAUDE.md section 14 classes BASE_RPC_URL as a Worker secret). An
- * upstream body (Anthropic, Irys, the subgraph, the facilitator) can echo request detail. A
+ * upstream body (Anthropic, Irys, a Base RPC, the facilitator) can echo request detail. A
  * code carries neither. Ruled 2026-10-20: eas_error and every other error field returned to a
  * caller is a code from `Fault`; an HTTP status integer may ride inside one (`..._http_502`).
  *
@@ -27,8 +27,8 @@ export const FAULTS = [
   "trust_write_failed",
   "extraction_failed",
   "tool_error",
-  "subgraph_unreachable",
-  "subgraph_graphql_error",
+  "trust_rpc_unavailable",
+  "trust_record_unreadable",
   "irys_query_failed",
 ] as const
 

@@ -37,6 +37,7 @@ export function wilsonLowerBound(successes: number, n: number, z = 1.96): number
   return Math.max(0, (centre - margin) / denom)
 }
 import { buildTrustWriter, describeWriterKey, checkWriterAuthorization, DJZS_TRUST_CONTRACT } from "./trust-writer"
+import { readAgentTrust, viemTrustReader, irysCertificate } from "./trust-read"
 import { logFault, reasonCode, addressOnly, hash32Only, type Fault } from "./safe-error"
 import { withX402, normalizeNetwork } from "agents/x402"
 import { createFacilitatorConfig, createCdpAuthHeaders } from "@coinbase/x402"
@@ -133,8 +134,6 @@ interface Env {
   DJZS_WRITER_KEY?: string
   /** Base RPC for the score write (Phase 3). Plain var; defaults to https://mainnet.base.org. */
   BASE_RPC_URL?: string
-  /** DJZS subgraph GraphQL query URL (Phase 3). SECRET (Studio URL carries an API key). Absent => query_agent_trust reports unavailable. */
-  SUBGRAPH_URL?: string
   /**
    * HTTP x402 route network override, CAIP-2 or legacy name. Plain var, TEST ONLY.
    * Absent => the route uses X402_NETWORK (mainnet), identical to /mcp. Set to
@@ -251,7 +250,7 @@ function hardenPaidTool(tool: RegisteredTool): void {
 
 /**
  * Behavior hints, set from what the handlers do (2026-11-20):
- * - the two query tools only read the public Irys index / DJZS subgraph: read-only, repeatable,
+ * - the two query tools only read the public Irys index / the trust contract on Base: read-only, repeatable,
  *   external (open world);
  * - the two paid audits settle a USDC payment, anchor a new permanent certificate under a fresh
  *   audit id and, with agent_address, append an on-chain trust-score record. Every one of those
@@ -304,7 +303,7 @@ const CHECK_THESIS_OUTPUT = z.looseObject({
 })
 const AGENT_TRUST_OUTPUT = z.looseObject({
   agent: z.string().describe("The queried address, lowercased"),
-  status: z.string().describe("no_history, INSUFFICIENT_HISTORY (under 10 scored audits, no rate returned) or OK"),
+  status: z.string().describe("no_history, INSUFFICIENT_HISTORY (under 10 scored audits, no rate returned), OK, or error with a fixed detail code"),
   trust: z.string().optional(),
   action: z.string().optional(),
   message: z.string().optional(),
@@ -316,7 +315,8 @@ const AGENT_TRUST_OUTPUT = z.looseObject({
   latest_verdict: z.unknown().optional(),
   latest_risk_score: z.number().optional(),
   flag_counts: z.record(z.string(), z.number()).optional(),
-  subgraph_counters: z.looseObject({}).optional(),
+  latest_certificate: z.looseObject({}).nullable().optional().describe("The latest audit's Irys certificate: irys_id and gateway url"),
+  source: z.looseObject({}).optional().describe("Where the record was read: chain, contract, the block every read was pinned to, and how many records were counted"),
   fail_rate: z.number().nullable().optional().describe("FAIL / scored_audits; null below the minimum history"),
   fail_rate_lower_bound_95: z.number().nullable().optional().describe("Wilson 95% lower bound on the fail rate"),
   detail: z.string().optional(),
@@ -491,7 +491,7 @@ function buildServer(env: Env): McpServer {
 
   server.registerTool("query_agent_trust", {
     title: "Query Agent Trust Score",
-    description: `Query an agent's DJZS trust score, aggregated on-chain (Base mainnet) from its audit history and indexed via the DJZS subgraph. USE BEFORE delegating work, releasing escrow, or executing agent transactions. Returns scored_audits, pass/fail counts, the raw fail rate, and a Wilson 95% lower bound on it, plus latest verdict/risk and DJZS-S01/DJZS-X01 flag counts. WAIT verdicts are abstentions: they are excluded from BOTH the numerator and the denominator of the fail rate and are reported separately as wait_count. Below 10 scored audits the tool returns INSUFFICIENT_HISTORY and NO rate - a 0-of-0 record is not evidence of reliability and must not compare as better than a 3-of-50. This tool returns evidence, not a decision: it applies no threshold and emits no HALT. Interpreting the bound against your own risk tolerance is the caller's job.`,
+    description: `Query an agent's DJZS trust score, read directly from its audit history on the DJZSLogicTrustScore contract on Base mainnet. USE BEFORE delegating work, releasing escrow, or executing agent transactions. Returns scored_audits, pass/fail counts, the raw fail rate, and a Wilson 95% lower bound on it, plus latest verdict/risk and DJZS-S01/DJZS-X01 flag counts. WAIT verdicts are abstentions: they are excluded from BOTH the numerator and the denominator of the fail rate and are reported separately as wait_count. Below 10 scored audits the tool returns INSUFFICIENT_HISTORY and NO rate - a 0-of-0 record is not evidence of reliability and must not compare as better than a 3-of-50. This tool returns evidence, not a decision: it applies no threshold and emits no HALT. Interpreting the bound against your own risk tolerance is the caller's job.`,
     inputSchema: {
       agentAddress: z.string().regex(/^0x[0-9a-fA-F]{40}$/, "must be a 0x-prefixed 20-byte address").describe("Wallet address of the agent whose audit record you want, such as a counterparty you are about to delegate work to or pay")
     },
@@ -499,77 +499,45 @@ function buildServer(env: Env): McpServer {
     annotations: READ_ONLY_EXTERNAL,
   }, guardTool("query_agent_trust", async ({ agentAddress }) => {
     const jsonText = (o: Record<string, unknown>) => ({ content: [{ type: "text" as const, text: JSON.stringify(o, null, 2) }], structuredContent: o })
-    if (!env.SUBGRAPH_URL) {
-      return { ...jsonText({ status: "unavailable", detail: "SUBGRAPH_URL not configured on this Worker; trust index not wired." }), isError: true }
-    }
     const id = agentAddress.toLowerCase()
-    // audits{verdict} is queried because the SUBGRAPH'S OWN COUNTERS CANNOT
-    // EXPRESS A WAIT. djzs-subgraph/src/trust-score.ts handleScoreUpdated reads:
-    //     let isPassing = event.params.verdict == "PASS";
-    //     if (isPassing) { agent.passCount = ... } else { agent.failCount = ... }
-    // an else-branch, so every non-PASS verdict — WAIT included — increments
-    // failCount. A WAIT is an abstention, not a failure, and counting it as one
-    // overstates the fail rate of any agent that ever got one. Recomputing from
-    // the per-audit verdicts fixes this at the read layer, without a subgraph
-    // redeploy and without rewriting already-indexed history.
-    const query = `query($id: ID!) {
-      agent(id: $id) {
-        id totalAudits passCount failCount latestVerdict latestRiskScore
-        audits(first: 1000) { verdict }
-        flags(first: 1000) { code }
-      }
-    }`
-    let agent: Record<string, unknown> | null
-    try {
-      const resp = await fetch(env.SUBGRAPH_URL, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query, variables: { id } })
-      })
-      if (!resp.ok) return { ...jsonText({ status: "error", detail: `subgraph_http_${resp.status}` }), isError: true }
-      const j = await resp.json() as { data?: { agent: Record<string, unknown> | null }, errors?: unknown[] }
-      if (j.errors?.length) return { ...jsonText({ status: "error", detail: "subgraph_graphql_error" satisfies Fault }), isError: true }
-      agent = j.data?.agent ?? null
-    } catch (e) {
-      logFault("mcp.subgraph", e)
-      return { ...jsonText({ status: "error", detail: "subgraph_unreachable" satisfies Fault }), isError: true }
+    // The record is read from the trust contract itself (trust-read.ts), pinned to one block. The
+    // Subgraph Studio index this replaced was archived by Studio and failed every lookup (2026-12-11).
+    const read = await readAgentTrust(id, viemTrustReader(env.BASE_RPC_URL))
+    if (!read.ok) return { ...jsonText({ status: "error", detail: read.fault }), isError: true }
+    const t = read.value
+    const source = {
+      chain: "base",
+      chain_id: 8453,
+      contract: DJZS_TRUST_CONTRACT,
+      block: Number(t.block),
+      records_read: t.recordsRead,
+      ...(t.recordsRead < t.total ? { note: `The most recent ${t.recordsRead} of ${t.total} audits are counted.` } : {}),
     }
 
-    if (!agent) {
+    if (t.total === 0) {
       // No history is NOT a silent PASS: the caller has no basis to trust yet.
       return jsonText({ agent: id, status: "no_history", trust: "unknown", action: "NO_HISTORY",
-        message: "No DJZS audit history for this agent; nothing to trust or distrust yet." })
+        message: "No DJZS audit history for this agent; nothing to trust or distrust yet.", source })
     }
 
-    const verdicts = Array.isArray(agent.audits)
-      ? (agent.audits as Array<{ verdict: string }>).map((a) => String(a.verdict ?? "").toUpperCase())
-      : []
-    const totalAudits = Number(agent.totalAudits ?? 0)
-    const passCount = verdicts.filter((v) => v === "PASS").length
-    const failCount = verdicts.filter((v) => v === "FAIL").length
-    const waitCount = verdicts.filter((v) => v === "WAIT").length
     // A WAIT is the engine declining to rule. It is evidence about the thesis,
-    // not about the agent, so it enters neither side of the rate.
-    const scoredAudits = passCount + failCount
-    const codes = Array.isArray(agent.flags) ? (agent.flags as Array<{ code: string }>).map((f) => f.code) : []
-    const s01 = codes.filter((c) => c === "DJZS-S01").length
-    const x01 = codes.filter((c) => c === "DJZS-X01").length
+    // not about the agent, so it enters neither side of the rate. The counts
+    // come from each stored record's own verdict, so a WAIT is never a FAIL.
+    const scoredAudits = t.pass + t.fail
+    const failCount = t.fail
 
     const base = {
       agent: id,
-      total_audits: totalAudits,
+      total_audits: t.total,
       scored_audits: scoredAudits,
-      pass_count: passCount,
-      fail_count: failCount,
-      wait_count: waitCount,
-      latest_verdict: agent.latestVerdict ?? "unknown",
-      latest_risk_score: Number(agent.latestRiskScore ?? 0),
-      flag_counts: { "DJZS-S01": s01, "DJZS-X01": x01 },
-      // Reported so a reader can see the discrepancy rather than discover it.
-      subgraph_counters: {
-        passCount: Number(agent.passCount ?? 0),
-        failCount: Number(agent.failCount ?? 0),
-        note: "On-chain index counters. Their failCount is an else-branch on verdict != PASS, so it absorbs WAIT verdicts. The counts above are recomputed from per-audit verdicts and are the ones to use.",
-      },
+      pass_count: t.pass,
+      fail_count: t.fail,
+      wait_count: t.wait,
+      latest_verdict: t.latestVerdict ?? "unknown",
+      latest_risk_score: t.latestRiskScore ?? 0,
+      latest_certificate: irysCertificate(t.latestIrysTxId),
+      flag_counts: { "DJZS-S01": t.s01, "DJZS-X01": t.x01 },
+      source,
     }
 
     // MINIMUM EVIDENCE. Below 10 scored audits no rate is returned at all, not
