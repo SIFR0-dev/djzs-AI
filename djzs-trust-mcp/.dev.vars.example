@@ -53,8 +53,3 @@ X402_HTTP_NETWORK="base-sepolia"
 # Production: wrangler secret put FIRECRAWL_API_KEY
 # Prove the key before deploying: npx tsx --env-file=.dev.vars harness/source-check-live.ts
 FIRECRAWL_API_KEY=
-
-# DST anchors (POST /dst/anchor): the operator's bearer. SECRET, separate from the Q3 key.
-# Never typed or pasted: `npx tsx harness/dst-anchor-key.ts` sets the Worker secret AND
-# this line, and prints neither. Absent => the route returns 503.
-DJZS_DST_ANCHOR_KEY=
