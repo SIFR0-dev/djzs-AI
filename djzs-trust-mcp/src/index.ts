@@ -38,6 +38,7 @@ export function wilsonLowerBound(successes: number, n: number, z = 1.96): number
 }
 import { buildTrustWriter, describeWriterKey, checkWriterAuthorization, DJZS_TRUST_CONTRACT } from "./trust-writer"
 import { readAgentTrust, viemTrustReader, irysCertificate } from "./trust-read"
+import { certificatesQuery, isDjzsSigner, DJZS_CERT_SIGNERS } from "./cert-query"
 import { logFault, reasonCode, addressOnly, hash32Only, type Fault } from "./safe-error"
 import { withX402, normalizeNetwork } from "agents/x402"
 import { createFacilitatorConfig, createCdpAuthHeaders } from "@coinbase/x402"
@@ -282,6 +283,7 @@ const POL_CERTIFICATES_OUTPUT = z.looseObject({
     irys_id: z.string().describe("Irys transaction id of the certificate"),
     irys_url: z.string().describe("Gateway URL to fetch the full certificate"),
     timestamp: z.unknown().describe("Index timestamp as returned by Irys"),
+    signer: z.string().describe("Address that signed the certificate, lowercase; always one of DJZS's keys"),
     verdict: z.string().describe("PASS, FAIL, WAIT, or unknown"),
     tier: z.string(),
     target_system: z.string().nullable().describe("Signed identifier, unverified:<value>, or null"),
@@ -389,14 +391,14 @@ function buildServer(env: Env): McpServer {
 
   server.registerTool("query_pol_certificates", {
     title: "Query DJZS ProofOfLogic Certificates",
-    description: `Query immutable ProofOfLogic certificates stored on Irys Datachain by DJZS Protocol. USE THIS TOOL when you need to verify audit history for an agent or project before delegating work, check FAIL verdicts, or retrieve certificates by Irys tx ID. DO NOT use for on-chain trust scores — use query_agent_trust for those.`,
+    description: `Query immutable ProofOfLogic certificates stored on Irys Datachain by DJZS Protocol, newest first. Only certificates signed by a DJZS key are listed: tags alone prove nothing about who wrote an item, the signature does. USE THIS TOOL when you need to verify audit history for an agent or project before delegating work, check FAIL verdicts, or retrieve certificates by Irys tx ID. DO NOT use for on-chain trust scores — use query_agent_trust for those.`,
     inputSchema: {
       targetSystem: z.string().optional().describe("Return only certificates whose Target-System tag equals this agent or project identifier (a project name or wallet address), matched exactly as written on the certificate"),
       verdict: z.enum(["PASS", "FAIL"]).optional().describe("Return only certificates with this audit outcome"),
       tier: z.enum(["micro", "founder", "treasury"]).optional().describe("Return only certificates carrying this tier tag"),
       limit: z.number().min(1).max(100).default(20).describe("Maximum number of certificates to return, newest first"),
-      from_ms: z.number().int().optional().describe("Start of the search window, as Unix time in milliseconds. When omitted the server searches the last 14 days, then the last 3 days if the wider search fails; set it to reach older certificates, and it is used as given"),
-      to_ms: z.number().int().optional().describe("End of the search window, as Unix time in milliseconds. When omitted it is one hour after the current time")
+      from_ms: z.number().int().optional().describe("Start of the search window, as Unix time in milliseconds. When omitted there is no lower bound: every certificate is searched"),
+      to_ms: z.number().int().optional().describe("End of the search window, as Unix time in milliseconds. When omitted it is one hour after the current time. To read further back than one page, set it just below the oldest timestamp returned")
     },
     outputSchema: POL_CERTIFICATES_OUTPUT,
     annotations: READ_ONLY_EXTERNAL,
@@ -409,41 +411,29 @@ function buildServer(env: Env): McpServer {
     if (verdict) tags.push({ name: "verdict", values: [verdict] })
     if (tier) tags.push({ name: "tier", values: [tier] })
 
-    // Irys mainnet GraphQL scans by timestamp, so an over-wide window TIMES OUT
-    // (proven live 2026-07-15: 7d ~0.3s, 30d ~1.4s, 60d+ times out; write side
-    // unaffected). The default path AUTO-NARROWS (14d -> 3d) so the tool
-    // self-heals as the mainnet dataset grows instead of erroring; an explicit
-    // from_ms is the caller's choice and is used as-is. addenda-8 / ab9c1d1.
+    // Read BY SIGNER, not by scanning a time window: the window scan timed out past about 26 to 30
+    // days and its 14-day default had been empty since September. See src/cert-query.ts.
     const now = Date.now()
+    const bounded = from_ms !== undefined || to_ms !== undefined
+    const fromMs = from_ms ?? 0
     const toMs = to_ms ?? now + 3600 * 1000
-    const windows: number[] = from_ms !== undefined ? [from_ms] : [now - 14 * 864e5, now - 3 * 864e5]
+    const request = certificatesQuery(tags, limit, bounded ? { fromMs, toMs } : undefined)
+    const response = await fetch(IRYS_GRAPHQL_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request)
+    })
+    const irysFailed = (code: string) =>
+      ({ content: [{ type: "text" as const, text: `Irys query failed: ${code}` }], isError: true })
+    if (!response.ok) return irysFailed(`irys_http_${response.status}`)
+    const j = await response.json() as any
+    if (j.errors?.length) return irysFailed("irys_graphql_error")
+    const data = j.data
+    // The index filtered on the signer already; checked again here so an item no DJZS key signed is
+    // never listed, whatever the index returns.
+    const signed = data.transactions.edges.filter(({ node }: any) => isDjzsSigner(node?.address))
 
-    let data: any = null
-    let lastErr: any = null
-    let usedFromMs = windows[0]
-    for (const fromMs of windows) {
-      const query = `query DJZSCerts($tags: [TagFilter!]!, $first: Int!) {
-        transactions(tags: $tags, timestamp: {from: ${fromMs}, to: ${toMs}}, first: $first, order: DESC) {
-          edges { node { id tags { name value } timestamp } }
-        }
-      }`
-      const response = await fetch(IRYS_GRAPHQL_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query, variables: { tags, first: limit } })
-      })
-      if (!response.ok) { lastErr = `irys_http_${response.status}`; continue }
-      const j = await response.json() as any
-      if (j.errors?.length) { lastErr = "irys_graphql_error"; continue }
-      data = j.data
-      usedFromMs = fromMs
-      break
-    }
-    if (!data) {
-      return { content: [{ type: "text" as const, text: `Irys query failed on all windows (pass a narrower from_ms/to_ms): ${lastErr}` }], isError: true }
-    }
-
-    const certs = await Promise.all(data.transactions.edges.map(async ({ node }: any) => {
+    const certs = await Promise.all(signed.map(async ({ node }: any) => {
       const t: Record<string, string> = {}
       for (const tag of node.tags) t[tag.name] = tag.value
       // Ruling 2026-09-13: target_system is a SIGNED claim or null. Anything
@@ -457,6 +447,7 @@ function buildServer(env: Env): McpServer {
         irys_id: node.id,
         irys_url: `https://gateway.irys.xyz/${node.id}`,
         timestamp: node.timestamp,
+        signer: String(node.address).toLowerCase(),
         verdict: t["verdict"] ?? "unknown",
         tier: t["tier"] ?? "unknown",
         target_system,
@@ -479,8 +470,13 @@ function buildServer(env: Env): McpServer {
         pass_count, fail_count, wait_count,
         other_verdict_count: certs.length - pass_count - fail_count - wait_count,
         target_system_unverified_count: certs.filter((c: any) => !c.target_system_verified && c.target_system !== null).length,
-        window: { from_ms: usedFromMs, to_ms: toMs, note: "certs outside this window need an explicit from_ms" },
+        window: {
+          from_ms: fromMs,
+          to_ms: toMs,
+          note: `${bounded ? "Certificates in this window" : "All certificates"}, newest first. To read further back than one page, set to_ms just below the oldest timestamp returned.`,
+        },
         notes: {
+          signers: `Only certificates signed by a DJZS key are listed (${DJZS_CERT_SIGNERS.join(", ")}). An item carrying the DJZS tags but signed by any other key is not a DJZS certificate and is left out: tags are strings anyone can write, the signature is not.`,
           target_system: `A bare value is a claim signed by its subject address (${TARGET_SYSTEM_CLAIM_VERSION}). An "${UNVERIFIED_PREFIX}" prefix means the certificate carries the value with no verifying signature — it is the caller's assertion, not evidence, and names no verified relationship to whatever it names.`,
           corrections: "A non-empty corrections array lists Correction Records anchored against this certificate. The certificate itself is immutable and is never rewritten."
         },

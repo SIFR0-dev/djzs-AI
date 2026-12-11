@@ -55,6 +55,7 @@ const CDP_SECRET = Buffer.concat([seed, pub]).toString("base64")
 const TOML = readFileSync(path.resolve(import.meta.dirname, "..", "wrangler.toml"), "utf8")
 
 const mode = { extraction: "pm", trust: "ok" }
+const irysQueries = []
 const jres = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } })
 const TRUST_HEAD = 50_000_123n
 
@@ -94,7 +95,16 @@ const mf = new Miniflare({
       if (answer) return jres(answer)
     }
     if (u.host === "uploader.irys.xyz" || u.host === "devnet.irys.xyz") {
-      if (u.pathname.endsWith("/graphql")) return jres({ data: { transactions: { edges: [{ node: { id: "A".repeat(43), timestamp: 1763600000000, tags: [{ name: "verdict", value: "PASS" }, { name: "tier", value: "micro" }, { name: "audit-id", value: "00000000-0000-4000-8000-000000000000" }] } }] } } })
+      if (u.pathname.endsWith("/graphql")) {
+        irysQueries.push(bodyText)
+        // One certificate signed by the DJZS key, and a look-alike carrying the same tags signed by
+        // another key, as if the index had ignored the owners filter: only the first may be listed.
+        const tags = [{ name: "verdict", value: "PASS" }, { name: "tier", value: "micro" }, { name: "audit-id", value: "00000000-0000-4000-8000-000000000000" }]
+        return jres({ data: { transactions: { edges: [
+          { node: { id: "A".repeat(43), address: "0xCf2d8eF4DEa0EF8957b0F4D4A6fBfc2AeAf990cD", timestamp: 1763600000000, tags } },
+          { node: { id: "F".repeat(43), address: "0x3e79e0374383ea64bc16c9b0568c6b13ef084afb", timestamp: 1763600000001, tags } },
+        ] } } })
+      }
       if (u.pathname.startsWith("/tx/")) return jres({ id: "B".repeat(43) })
     }
     return new Response("blocked", { status: 599 })
@@ -162,8 +172,22 @@ try {
   check("paid tools are not read-only and not idempotent", by.verify_pm_trade?.readOnlyHint === false && by.verify_perp_trade?.idempotentHint === false)
 
   console.log("3. successful calls carry structuredContent the SDK accepts")
+  irysQueries.length = 0
   const pol = await rpc(h, "tools/call", { name: "query_pol_certificates", arguments: {} })
   check("query_pol_certificates", ok(pol) && pol.body.result.structuredContent.total_returned === 1, pol.text.slice(0, 300))
+  const polSc = pol.body.result?.structuredContent ?? {}
+  check("query_pol_certificates: the look-alike signed by another key is not listed; the listed one names its DJZS signer",
+    polSc.certificates?.length === 1 && polSc.certificates[0].irys_id === "A".repeat(43) && polSc.certificates[0].signer === "0xcf2d8ef4dea0ef8957b0f4d4a6fbfc2aeaf990cd",
+    JSON.stringify(polSc.certificates ?? null).slice(0, 300))
+  const polQ = (() => { try { return JSON.parse(irysQueries.at(-1) ?? "{}").query ?? "" } catch { return "" } })()
+  check("query_pol_certificates: one index query, filtered on the DJZS signers, with no time window by default",
+    irysQueries.length === 1 && polQ.includes('owners: ["0xcf2d8ef4dea0ef8957b0f4d4a6fbfc2aeaf990cd","0xc2ecfe214071c2b77f90111f222e4a4d25ac3a98"]') && !/timestamp:/.test(polQ) && polSc.window?.from_ms === 0,
+    `${irysQueries.length} ${polQ.replace(/\s+/g, " ").slice(0, 240)}`)
+  const polB = await rpc(h, "tools/call", { name: "query_pol_certificates", arguments: { from_ms: 1700000000000, to_ms: 1800000000000, limit: 5 } })
+  const polBQ = (() => { try { return JSON.parse(irysQueries.at(-1) ?? "{}") } catch { return {} } })()
+  check("query_pol_certificates: an explicit window is sent as given, beside the signer filter",
+    ok(polB) && (polBQ.query ?? "").includes("timestamp: {from: 1700000000000, to: 1800000000000}") && (polBQ.query ?? "").includes("owners: [") && polBQ.variables?.first === 5 && polB.body.result.structuredContent.window?.to_ms === 1800000000000,
+    (polBQ.query ?? "").replace(/\s+/g, " ").slice(0, 240))
   const trust = await rpc(h, "tools/call", { name: "query_agent_trust", arguments: { agentAddress: AGENT } })
   check("query_agent_trust (OK)", ok(trust) && trust.body.result.structuredContent.status === "OK", trust.text.slice(0, 300))
   const tsc = trust.body.result?.structuredContent ?? {}

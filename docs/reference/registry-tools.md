@@ -33,6 +33,10 @@ refusing on. Weigh that against your own exposure.
 ## query\_pol\_certificates
 
 Reads Proof-of-Logic certificates from Irys mainnet: the permanent record every in-scope paid MCP check anchors.
+Only certificates signed by a DJZS key are listed: `0xcf2d8ef4dea0ef8957b0f4d4a6fbfc2aeaf990cd`, the Worker's
+anchoring key, since July 2026, and `0xc2ecfe214071c2b77f90111f222e4a4d25ac3a98`, the owner wallet, which signed the
+April 2026 certificates. Tags are strings anyone can write, so an item carrying the DJZS tags under any other key is
+left out. Each certificate names its `signer`.
 
 | Input | Notes |
 | --- | --- |
@@ -40,6 +44,6 @@ Reads Proof-of-Logic certificates from Irys mainnet: the permanent record every 
 | `verdict` | `PASS` or `FAIL`. |
 | `tier` | `micro`, `founder` or `treasury`. |
 | `limit` | 1 to 100, default 20, newest first. |
-| `from_ms`, `to_ms` | The search window in Unix milliseconds. Without `from_ms` the server searches the last 14 days, then the last 3 if the wider search fails; set it to reach older certificates. |
+| `from_ms`, `to_ms` | Optional search window in Unix milliseconds. Without them every certificate is searched, newest first. To read past one page, set `to_ms` just below the oldest `timestamp` returned. |
 
 A WAIT verdict is not a filter value here; read WAIT history from `query_agent_trust`.
