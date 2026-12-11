@@ -411,8 +411,8 @@ function buildServer(env: Env): McpServer {
     if (verdict) tags.push({ name: "verdict", values: [verdict] })
     if (tier) tags.push({ name: "tier", values: [tier] })
 
-    // Read BY SIGNER, not by scanning a time window: the window scan timed out past about 26 to 30
-    // days and its 14-day default had been empty since September. See src/cert-query.ts.
+    // Read BY SIGNER, not by scanning a time window: the 14-day default had been empty since
+    // September, and a tags-only window query ran anywhere from 0.1 s to a timeout. See src/cert-query.ts.
     const now = Date.now()
     const bounded = from_ms !== undefined || to_ms !== undefined
     const fromMs = from_ms ?? 0

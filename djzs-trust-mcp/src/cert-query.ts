@@ -1,12 +1,13 @@
 /**
  * The Irys query behind query_pol_certificates: certificates are read BY SIGNER.
  *
- * WHY. The tool used to scan the index by time. Measured on the Irys mainnet index on 2026-12-11:
- * filtering on the tags alone took 3 to 8 s per 14 days and timed out past about 26 to 30 days, so
- * no single call could reach the April certificates any more, and the default window (the last 14
- * days) had returned nothing since 2026-09-01, because the newest certificate is from 2026-08-18.
- * Filtering on the signing addresses returned the newest 100 certificates in about 0.1 s with no time
- * bound at all.
+ * WHY. The tool used to scan the index by time, by default over the last 14 days. The newest
+ * certificate is from 2026-08-18, so that default had returned nothing since 2026-09-01: a caller
+ * asking for DJZS's certificates was told there were none (probed live on 2026-12-11: 0 returned).
+ * A query on the tags alone was also unpredictable. On 2026-12-11 the Irys mainnet index took 3 to
+ * 8 s for 14-day windows, timed out on one of them and on a 30-day window, and later the same day
+ * answered windows from 45 days to 8 months in about 0.1 s. Filtered on the signing addresses, every
+ * query that day answered in 0.1 to 0.4 s, with or without a window.
  *
  * The signer filter is also the provenance check that the tags cannot give. Tags are strings anyone
  * can write (docs/disclosures.md, Correction Record 001): an item wearing the DJZS tag names proves
