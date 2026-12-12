@@ -9,12 +9,18 @@
  *          kalshi: [tickers that exist], polymarket: [slugs or condition ids with an open market]}
  * Venue lookups (/kalshi/markets/:ticker, /gamma/markets?slug=|condition_ids=) stand in for the public endpoints the
  * packet gate checks a venue_ref against; they are not CryptoPanic requests, so /__stats does not count them.
- *          GET /__stats → {requests, log}
+ *          GET /__stats → {requests, log, surf_requests, surf_log}
+ *
+ * Surf: GET /gateway/v1/search/news stands in for the Surf Data API news search, in its documented shape
+ * ({data: [{id, title, summary, source, url, published_at (unix s), …}], meta: {total, limit, offset, credits_used,
+ * cached}}), 401 on a wrong Bearer key. Scenario keys: surfKey, surfHits [{title ("{q}" is replaced by the query),
+ * url, source}], surfQueue [{status, body, contentType, location}]. Its requests are logged apart from CryptoPanic's.
  */
 import http from "node:http";
 
-let state = { token: "", plan: "growth_weekly", pages: {}, queue: [], kalshi: [], polymarket: [] };
+let state = { token: "", plan: "growth_weekly", pages: {}, queue: [], kalshi: [], polymarket: [], surfKey: "", surfHits: [], surfQueue: [] };
 let log = [];
+const surfLog = [];
 
 export function startMock(port) {
   const server = http.createServer(async (req, res) => {
@@ -23,15 +29,30 @@ export function startMock(port) {
       let raw = "";
       for await (const chunk of req) raw += chunk;
       const next = JSON.parse(raw);
-      state = { ...state, ...next, queue: next.queue ?? [] };
+      state = { ...state, ...next, queue: next.queue ?? [], surfQueue: next.surfQueue ?? [] };
       res.writeHead(204).end();
       return;
     }
     if (url.pathname === "/__stats") {
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ requests: log.length, log }));
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ requests: log.length, log, surf_requests: surfLog.length, surf_log: surfLog }));
       return;
     }
     const json = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+    if (url.pathname === "/gateway/v1/search/news") {
+      const p = url.searchParams;
+      const auth = req.headers.authorization === `Bearer ${state.surfKey}` && state.surfKey !== "";
+      surfLog.push({ at: new Date().toISOString(), auth, params: [...p.keys()].sort(), q: p.get("q"), from: p.get("from"), sort_by: p.get("sort_by"), limit: p.get("limit") });
+      if (!auth) return json(401, { error: { code: "UNAUTHORIZED", message: "invalid API key" } });
+      const queued = state.surfQueue.shift();
+      if (queued) {
+        const headers = { "content-type": queued.contentType ?? "application/json" };
+        if (queued.location) headers.location = queued.location;
+        res.writeHead(queued.status, headers).end(queued.body ?? "");
+        return;
+      }
+      const data = state.surfHits.map((h, i) => ({ id: `syn-${i}`, title: h.title.replace("{q}", p.get("q") ?? ""), summary: "Synthetic summary.", source: h.source ?? "WIRE", url: h.url ?? null, published_at: Math.floor(Date.now() / 1000) - 600 * (i + 1), project_name: "Bitcoin", project_id: "p-1", highlights: {} }));
+      return json(200, { data, meta: { total: data.length + 40, limit: Number(p.get("limit")), offset: 0, credits_used: 1, cached: false } });
+    }
     const km = /^\/kalshi\/markets\/([^/]+)$/.exec(url.pathname);
     if (km) {
       const t = decodeURIComponent(km[1]).toUpperCase();
