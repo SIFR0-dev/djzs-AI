@@ -36,7 +36,7 @@ band is a separate commit on the unchanged contract, done before the next change
 disappointing number. Full note in `tests/q3/SCAN_SPEC.md` §11.
 
 Resolved by splitting the contract by tool rather than sharing one prompt: `verify_pm_trade` runs X-v1.1
-byte-verbatim; `verify_perp_trade` runs **X-LF-v1.2**. Perp harness, 2026-09-08, 14 theses × 5 replays:
+byte-verbatim; `verify_perp_trade` ran **X-LF-v1.2** (X-LF-v1.3 since 2026-11-26). Perp harness, 2026-09-08, 14 theses × 5 replays:
 stability **97.1%**, 13/14 identical, class match 13/14; every FAIL class lands (S01 on a thesis-less position,
 X01 on an unbounded one, both on the position with neither); the one split is the designed boundary case ("feels
 right": reason or not).
@@ -92,6 +92,12 @@ for any agent that ever received one. The Worker recomputes from per-audit verdi
 indexed counters are not, and they stay that way until the mapping is corrected and re-indexed. Both are
 returned side by side, labelled, so the discrepancy is visible rather than discovered. Tracked as a follow-up
 rather than folded into the read-layer fix, because a mapping change needs a subgraph redeploy and a re-index.
+
+**Update, 2026-12-11.** `query_agent_trust` no longer reads the subgraph. It reads each record from the
+DJZSLogicTrustScore contract on Base, where every record carries its own verdict, so a WAIT is counted as a WAIT,
+and the subgraph's counters are no longer returned. The subgraph is no longer served: Subgraph Studio archived the
+version. The else-branch is still in `djzs-subgraph/src/trust-score.ts`, so a redeployed subgraph would repeat
+the error until the mapping is fixed.
 
 ## Correction Record 001
 

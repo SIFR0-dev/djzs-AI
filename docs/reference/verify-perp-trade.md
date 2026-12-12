@@ -22,7 +22,7 @@ The same fields as [verify\_pm\_trade](verify-pm-trade.md#output-in-scope), with
 | Field | Notes |
 | --- | --- |
 | `tool` | `"verify_perp_trade"` |
-| `taxonomy.extraction` | `DJZS-X-LF-v1.2` |
+| `taxonomy.extraction` | `DJZS-X-LF-v1.3` |
 | `risk_score` | Sum of the weights that fired. FAIL at 50. The live codes are S01, E01, I01 and X01 ([Rulesets](../concepts/rulesets.md)). |
 | `halt_reason` | On WAIT, the unresolvable fields, plus what to state when the reason or the exit is missing. |
 | `fail_reason` | When S01 fired: the position was stated with no reason. |

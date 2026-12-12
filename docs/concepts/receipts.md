@@ -7,7 +7,7 @@ paid.
 | --- | --- | --- | --- |
 | HTTP (x402 or MPP) | EAS attestation, payer as recipient | Base mainnet | [djzs.ai/verify](https://djzs.ai/verify), or any EAS reader |
 | MCP | Proof-of-Logic certificate | Irys mainnet | `query_pol_certificates` |
-| MCP, with `agent_address` | The agent's trust score | Base mainnet, indexed by the DJZS subgraph | `query_agent_trust` |
+| MCP, with `agent_address` | The agent's trust score | Base mainnet, the DJZSLogicTrustScore contract | `query_agent_trust` |
 
 All of these are written after the verdict exists and cannot change it. A failed write is reported in the
 response (`eas_error`, `pol_certificate.status`, `trust_score`) and the verdict stands.

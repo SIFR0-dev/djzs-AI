@@ -28,15 +28,23 @@
     "tools": [
       {
         "name": "verify_pm_trade",
-        "description": "Deterministic pre-execution audit of a prediction-market trade thesis — returns PASS to PROCEED, FAIL, or WAIT to HALT with flagged defects and a reproducible verdict_hash. Prediction-market only; audit before act."
+        "description": "Deterministic pre-execution audit of a prediction-market trade thesis — returns PASS to PROCEED, FAIL, or WAIT to HALT with flagged defects and a reproducible verdict_hash. Prediction-market only; audit before act. 2.00 USDC per audit on Base."
+      },
+      {
+        "name": "verify_perp_trade",
+        "description": "Deterministic pre-execution audit of a perpetual or spot trade thesis (direction, size, leverage, entry, stop, target, venue and the reason). Returns PASS, WAIT or FAIL with a reproducible verdict_hash. A position with no reason FAILS (DJZS-S01); an unbounded position FAILS (DJZS-X01). Prediction-market bets are refused and not charged. 2.00 USDC per audit on Base."
+      },
+      {
+        "name": "check_thesis",
+        "description": "Free check of a trade thesis, no wallet and no payment: the same rules and engine as the paid audits, PASS, WAIT or FAIL with the reasons. No receipt is written. One shared daily allowance for all callers."
       },
       {
         "name": "query_pol_certificates",
-        "description": "Query immutable ProofOfLogic certificates stored on Irys Datachain by DJZS Protocol."
+        "description": "Query immutable ProofOfLogic certificates stored on Irys Datachain by DJZS Protocol, newest first. Only certificates signed by a DJZS key are listed."
       },
       {
         "name": "query_agent_trust",
-        "description": "Query an agent's live on-chain DJZS trust score (Base mainnet, indexed by the DJZS subgraph on The Graph): totalAudits, pass/fail counts, failRate, latest verdict and risk, and an action of PROCEED, HALT, or NO_HISTORY."
+        "description": "Query an agent's DJZS trust score, read directly from its audit history on the DJZSLogicTrustScore contract on Base mainnet: scored audits, pass and fail counts, the fail rate with a Wilson 95% lower bound, latest verdict and risk."
       }
     ]
   },
@@ -80,16 +88,16 @@
       "status": "calibrated-live"
     },
     "djzs_lf": {
-      "version": "DJZS-LF-v1.1",
+      "version": "DJZS-LF-v1.3",
       "domain": "perpetuals-general",
       "codes": 11,
-      "live": 3
+      "live": 4
     },
     "source": "https://github.com/SIFR0-dev/djzs-AI#taxonomies-frozen"
   },
   "sourceOfTruth": "https://github.com/SIFR0-dev/djzs-AI",
-  "model": "llama-3.3-70b",
-  "framework": "custom-express-oracle",
+  "model": "claude-sonnet-4-6",
+  "framework": "hono-mcp-cloudflare-workers",
   "created": "2026-02-28T17:00:18Z",
-  "updated": "2026-07-06T00:00:00Z"
+  "updated": "2026-12-12T00:00:00Z"
 }

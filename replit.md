@@ -1,5 +1,9 @@
 # DJZS - Adversarial Logic Layer for the A2A Economy
 
+> Historical. This file describes the original Express app built on Replit (the XMTP channel, the tiered API,
+> the `/chat` console). It is not the service DJZS runs today. The live service is the MCP server at
+> https://mcp.djzs.ai/mcp and the site https://djzs.ai; start from README.md.
+
 ## Overview
 DJZS is a Forensic Terminal and Logic-as-a-Service (LaaS) protocol designed for the Agent-to-Agent (A2A) economy. It acts as a "Logic Oracle for the decentralized web," enforcing an "Audit-Before-Act" loop for autonomous agents through deterministic verification. The system modernizes Journal Entry Testing (JET) for AI reasoning traces, requiring agents to commit their reasoning to an immutable log before executing transactions.
 

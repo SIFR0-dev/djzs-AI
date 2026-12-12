@@ -20,8 +20,14 @@ git log --oneline -1          # HEAD is the source of truth
 Architecture C: LLM **consensus extraction** (N=3, per-field state unanimity; any
 disagreement → unknown) → **pure deterministic engine** (no LLM, no network; same
 struct → same verdict + `verdict_hash`, always).
-- **Perp taxonomy**: 11 codes, weights sum 200, `WEIGHTS_HASH` frozen. 3 live:
-  X01 EXECUTION_UNBOUND (CRIT) · E01 ORACLE_UNVERIFIED (HIGH) · I01 FOMO_LOOP (MED).
+- **Perp taxonomy** `DJZS-LF-v1.3`: 11 codes, weights sum 200. 4 live:
+  X01 EXECUTION_UNBOUND (CRIT) · E01 ORACLE_UNVERIFIED (HIGH) · I01 FOMO_LOOP (MED) ·
+  S01 CIRCULAR_LOGIC (CRIT, live since LF-v1.2). (Corrected 2026-12-12 — the repo outranked the brief:
+  this line said 3 live and called `WEIGHTS_HASH` frozen.) Since LF-v1.3 (2026-11-26, verdict rule
+  `DJZS-VR-v1.1`) a bounded position with a reason PASSes and any non-critical code rides as an advisory;
+  E01 + I01 weigh 41, under the line of 50, so neither can decide a perp verdict now. `WEIGHTS_HASH` and
+  `TAXONOMY_HASH` hash the version string, so both changed with v1.3 although no weight did
+  (`0x8ed5…b5b8` / `0xdfc1…bb12`); frozen means frozen per version.
 - **PM taxonomy**: COMPLETE 4/4, `PM_WEIGHTS_HASH` frozen (sum 100, FAIL threshold 25):
   M01 NARRATIVE_RESOLUTION_GAP 30/CRIT · M02 FALSIFICATION_ABSENT 30/CRIT ·
   M03 PROBABILITY_UNSOURCED 25/HIGH · M04 CONSENSUS_NO_EDGE 15/MED.

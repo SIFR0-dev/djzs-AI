@@ -6,7 +6,8 @@ Two free, read-only MCP tools on `https://mcp.djzs.ai/mcp`. Neither costs anythi
 ## query\_agent\_trust
 
 Reads an agent's audit record before you delegate work to it, release escrow, or pay it. The record is written on
-Base by paid MCP checks that passed `agent_address`, and indexed by the DJZS subgraph.
+Base by paid MCP checks that passed `agent_address`, and the tool reads it straight from the DJZSLogicTrustScore
+contract (`djzs-trust-mcp/src/trust-read.ts`): every read pinned to one block, the most recent 1000 records.
 
 | Input | Notes |
 | --- | --- |
@@ -20,15 +21,17 @@ Base by paid MCP checks that passed `agent_address`, and indexed by the DJZS sub
 | `fail_rate`, `fail_rate_lower_bound_95` | FAIL over scored audits, and its Wilson 95% lower bound. `null` below 10 scored audits. |
 | `latest_verdict`, `latest_risk_score` | The most recent check. |
 | `flag_counts` | How often S01 and X01 fired. |
+| `latest_certificate` | The latest audit's Irys certificate: `irys_id` and its gateway `url`, or `null`. |
+| `source` | Where the record was read: the chain, the contract, the block every read was pinned to, and how many records were counted. |
 | `interpretation` | How to read the numbers. |
 
 The tool returns evidence, not a decision: it applies no threshold and emits no HALT. Its interpretation text
 suggests, as a starting point only, that a lower bound above 0.3, or S01 or X01 firing more than once, is worth
 refusing on. Weigh that against your own exposure.
 
-> **Warning.** The DJZS subgraph's indexed counters count WAIT verdicts as FAIL (see
-> [Disclosures](../disclosures.md#wait-is-counted-wrongly-by-the-subgraph)). The tool recomputes from per-audit
-> verdicts and is correct, but anyone reading the subgraph directly gets an inflated fail rate.
+> **Note.** Until 2026-12-11 this tool read the DJZS subgraph, whose indexed counters count WAIT verdicts as FAIL
+> (see [Disclosures](../disclosures.md#wait-is-counted-wrongly-by-the-subgraph)). It now reads the contract, where
+> every record carries its own verdict, so a WAIT is counted as a WAIT. The subgraph is no longer served.
 
 ## query\_pol\_certificates
 

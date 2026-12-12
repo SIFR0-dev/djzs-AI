@@ -27,7 +27,7 @@ There is no keyword shortcut. Since contract `DJZS-X-v1.1` (2026-09-01), an unso
 | Contract         | Used by                                           | What it extracts                                                                                                       |
 | ---------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `DJZS-X-v1.1`    | prediction markets (`verify_pm_trade`, free `pm`) | `invalidation_condition`, `resolution_engagement`, `probability_basis`, plus the context and consensus facts M04 reads |
-| `DJZS-X-LF-v1.2` | perp and spot (`verify_perp_trade`, free `perp`)  | The perp facts in [Verdicts](verdicts.md), including `thesis_statement` with a quote-gated absent                      |
+| `DJZS-X-LF-v1.3` | perp and spot (`verify_perp_trade`, free `perp`)  | The perp facts in [Verdicts](verdicts.md), including `thesis_statement` with a quote-gated absent. Since v1.3 a restatement of the trade (its direction, a target, a feeling) is not a reason |
 
 Every response names its contract under `taxonomy.extraction`. A contract change is versioned and measured before it ships ([What is measured](../measured.md)).
 

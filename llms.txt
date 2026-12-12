@@ -18,7 +18,7 @@
   size, leverage, entry, stop, target, venue, and the REASON). Same verdict shape, same price. A position
   stated with no thesis FAILS (DJZS-S01); an unbounded position FAILS (DJZS-X01); an unresolvable stop or
   thesis WAITs. Prediction-market bets are refused here (in_scope:false, not charged); use verify_pm_trade.
-  The two tools run separate extraction contracts (X-v1.1 for PM, X-LF-v1.2 for trades); see /ruleset.
+  The two tools run separate extraction contracts (X-v1.1 for PM, X-LF-v1.3 for trades); see /ruleset.
 - Free check over MCP: `check_thesis` (kind: prediction_market or perp_or_spot; thesis: the user's own words). Same
   engine and rulesets as the paid audits, same PASS / WAIT / FAIL and reasons. No wallet, no payment, no receipt:
   nothing is attested or anchored. One shared daily allowance for all MCP callers; LIMIT_REACHED when used up.
@@ -54,7 +54,7 @@
 ## Taxonomies (frozen)
 
 - DJZS-M (prediction market, DJZS-PM-v1.0): M01-M04, weights sum 100, FAIL threshold 25. All live.
-- DJZS-LF (perpetuals, DJZS-LF-v1.1): 11 codes, weights sum 200, 3 wired live (X01, E01, I01).
+- DJZS-LF (perpetuals, DJZS-LF-v1.3): 11 codes, weights sum 200, 4 wired live (E01, I01, X01, S01).
 
 ## Live posture (stated honestly)
 

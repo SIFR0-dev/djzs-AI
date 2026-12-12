@@ -21,7 +21,7 @@ Hashes reported as `taxonomy.pm_weights_hash` and `taxonomy.pm_taxonomy_hash`:
 `0xb4102cd37df7f6bcfdc8d8468296a3bc1e59c41593effc8dbb1cb71922a1bb64` and
 `0xf7792040e4d30a3736c5b9480fccf5814e02d6392d893da2e5103a9074b7bace`.
 
-## Perp and spot: `DJZS-LF-v1.2`
+## Perp and spot: `DJZS-LF-v1.3`
 
 Eleven codes, weights sum to 200, FAIL at 50 (`shared/audit-schema.ts`, `server/engine-v2/verdict-rule.ts`).
 Four have engine rules today (`server/engine-v2/deterministic-engine.ts`):
@@ -41,6 +41,9 @@ CONFIDENCE\_INFLATION (18), I02 MISALIGNED\_REWARD (16), I03 DATA\_UNVERIFIED (1
 T01 STALE\_REFERENCE (12). They cannot fire today.
 
 Hashes reported as `taxonomy.weights_hash` and `taxonomy.taxonomy_hash`:
+`0x8ed552183dc5d00576862939472d995f6c1c686645a84cc26985ef1f8863b5b8` and
+`0xdfc108b90eac80f75d1f9f11c17136de317ac6da2288df71a748564bfb9abb12`. Both hashes include the version
+string, so they changed with v1.3 although no weight did. Under `DJZS-LF-v1.2` they were
 `0x083b9ce901ec3defe5da6ef1d83381ff329bf8beddcfa02ebe4e5f75855067b0` and
 `0x9a7d3e9df2f2bc8855b05bdf604e3354d1d99e8212644f01326ccbb577f69ab7`.
 

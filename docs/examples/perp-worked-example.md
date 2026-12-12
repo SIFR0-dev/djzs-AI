@@ -1,7 +1,7 @@
 # Worked example: a perp trade, FAIL to PASS
 
 One BTC perp thesis, checked three times on the free check: as first written, fixed, and with part of the fix
-taken back out. Ruleset `DJZS-LF-v1.2`. All three are production responses of 2026-11-24 from
+taken back out. Ruleset `DJZS-LF-v1.2`, the perp ruleset until 2026-11-26. All three are production responses of 2026-11-24 from
 `POST https://mcp.djzs.ai/try/verdict` with `"kind": "perp"` ([Free check](../agents/free-check.md)).
 
 The same text checked again usually gets the same answer, not always ([What is measured](../measured.md)). If
@@ -52,7 +52,8 @@ daily flow data published by the ETF issuers, read Nov 23, 2026. Funding is 0.01
 | `intent_sha256` | `0x87f97b9db1bccdc0b86832ca19ee34300c548aa7f4b7a25c9ad410abe5eddc44` |
 
 What changed the verdict: the stop. With a stop stated the position is bounded, so X01 has nothing to fire on.
-No code fired, the position is bounded and a reason is present, which is the perp PASS rule.
+No code fired, the position is bounded and a reason is present, which was the perp PASS rule under v1.2. Since
+v1.3 a bounded position with a reason passes even when a code that is not CRITICAL fires ([Verdicts](../concepts/verdicts.md)).
 
 Two facts are still `unknown` and the verdict is PASS anyway. On the perp ruleset, other unknown fields cannot
 change a no-flag verdict once the trade is bounded and has a reason, so a perp PASS can list some. They are in

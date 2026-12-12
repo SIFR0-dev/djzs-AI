@@ -39,7 +39,7 @@ Live:
 
 * The free check, in the browser and over HTTP (`djzs-trust-mcp/src/try-route.ts`).
 * `verify_pm_trade` and `verify_perp_trade` over MCP (x402) and over HTTP (x402 or MPP), 2.00 USDC per check on Base mainnet (`djzs-trust-mcp/src/index.ts`, `djzs-trust-mcp/src/http-x402-bazaar.v2.ts`).
-* Prediction-market ruleset `DJZS-PM-v1.0`: 4 of 4 codes live. Perp and spot ruleset `DJZS-LF-v1.2`: 4 of its 11 codes live (S01, E01, I01, X01). See [Rulesets](concepts/rulesets.md).
+* Prediction-market ruleset `DJZS-PM-v1.0`: 4 of 4 codes live. Perp and spot ruleset `DJZS-LF-v1.3`: 4 of its 11 codes live (S01, E01, I01, X01). See [Rulesets](concepts/rulesets.md).
 * Receipts: a paid HTTP check attests on EAS under schema v2. A paid MCP check anchors a certificate on Irys mainnet and, given `agent_address`, writes the agent's on-chain trust score. Both writes fail open: a failed write is reported in the response and never changes the verdict.
 
 Not yet:

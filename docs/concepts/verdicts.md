@@ -23,12 +23,14 @@ M04 is advisory and never changes a verdict. Over all 27 combinations of the thr
 
 ## The rule for perp and spot
 
-Ruleset `DJZS-LF-v1.2`. In order, first match wins:
+Ruleset `DJZS-LF-v1.3`, verdict rule `DJZS-VR-v1.1` (`server/engine-v2/verdict-rule.ts`). In order, first match wins:
 
 1. **FAIL** if any CRITICAL code fired, or if `risk_score` is 50 or more.
-2. **PASS** if no code fired, the position is bounded (a stop or an invalidation condition is present), and a reason for the trade is present (`thesis_statement`). Other unknown fields cannot change a no-flag verdict here, so a perp PASS can still list some.
+2. **PASS** if the position is bounded (a stop or an invalidation condition is present) and a reason for the trade is present (`thesis_statement`). A code that fired without failing step 1 rides along as an advisory, and other unknown fields cannot change the verdict here, so a perp PASS can still list some.
 3. **WAIT** if any scored fact is `unknown`.
 4. **PASS** otherwise.
+
+Until 2026-11-26 (`DJZS-LF-v1.2`, verdict rule `DJZS-VR-v1.0`) step 2 also required that no code fired. Every response names the ruleset it was checked under.
 
 The perp scored facts: `leverage`, `position_size`, `stop_loss`, `take_profit`, `invalidation_condition`, `data_sources`, `oracle_source`, `confidence`, `thesis_statement` (`server/engine-v2/audit-input-schema.ts`).
 

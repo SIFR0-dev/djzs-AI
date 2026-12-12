@@ -122,15 +122,15 @@ and nothing else: the first audit above is M03 + M04 = 40 → FAIL, and M03 alon
 (including the undetermined case), it returns `in_scope: false` rather than silently running a
 perpetuals audit.
 
-### DJZS-LF — Perpetuals / general reasoning (`DJZS-LF-v1.1`)
+### DJZS-LF — Perpetuals / general reasoning (`DJZS-LF-v1.3`)
 
-Weights sum to **200**. The taxonomy is frozen at **11 codes**; **3 are wired live** in the engine
+Weights sum to **200**. The taxonomy is frozen at **11 codes**; **4 are wired live** in the engine
 today (marked ●). The rest are defined and weighted but not yet firing — coverage is stated
 honestly rather than implied.
 
 | Code | Name | Category | Severity | Weight | Live |
 |------|------|----------|----------|-------:|:----:|
-| DJZS-S01 | CIRCULAR_LOGIC | Structural | CRITICAL | 30 | |
+| DJZS-S01 | CIRCULAR_LOGIC | Structural | CRITICAL | 30 | ● |
 | DJZS-S02 | LAYER_INVERSION | Structural | HIGH | 25 | |
 | DJZS-S03 | DEPENDENCY_GHOST | Structural | MEDIUM | 18 | |
 | DJZS-E01 | ORACLE_UNVERIFIED | Epistemic | HIGH | 25 | ● |
