@@ -20,14 +20,14 @@
     "agents": "0.17.3",
     "hono": "^4.13.16",
     "mppx": "^0.17.0",
-    "viem": "^2.57.14",
+    "viem": "^2.58.13",
     "zod": "4.4.3"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.0.0",
     "@types/node": "^22.0.0",
     "typescript": "^5.4.0",
-    "wrangler": "4.107.0"
+    "wrangler": "4.173.1"
   },
   "overrides": {
     "axios": "1.18.1"
