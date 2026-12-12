@@ -124,6 +124,11 @@
 - OpenAPI for the paid HTTP routes: https://mcp.djzs.ai/openapi.json
 - x402 resources: https://djzs.ai/.well-known/x402.json
 
+## Contact
+
+- Email: dj@djzs.ai (questions, builds, support). X: https://x.com/Djzs_ai. Bugs and feature requests:
+  https://github.com/SIFR0-dev/djzs-AI/issues.
+
 ## Source of truth
 
 - Repository: https://github.com/SIFR0-dev/djzs-AI
