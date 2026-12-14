@@ -39,7 +39,7 @@ import { base } from "viem/chains"
 import type { ModelFn } from "../../server/engine-v2/extraction-layer"
 import { buildAnthropicModelFn, runVerifyPmTradeDetailed, type VerifyPmTradeResult } from "./verify-pm-trade"
 import { runVerifyPerpTradeDetailed } from "./verify-perp-trade"
-import { explainUnsettled, type UnsettledField } from "./unsettled"
+import { explainFired, explainUnsettled, type UnsettledField } from "./unsettled"
 import { intentSha256, renderIntentText } from "./engine-adapter"
 import { intentHash, toDJZSIntent, type PmIntentLike, type PerpIntentLike } from "./djzs-intent"
 import { PERP_RESOURCE, PM_RESOURCE, PRICE_USD, NETWORK, TERMS_URL } from "./http-x402-bazaar.v2"
@@ -386,9 +386,22 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
     return json({ ok: false, error: "engine_contract_violation", detail: "engine_error" }, 500)
   }
   const flagsRaw = Array.isArray(result.flags) ? (result.flags as Array<Record<string, unknown>>) : []
+  // Which sentence each fired quote-gated code stands on. Telemetry only: fail open, never the verdict.
+  let quoted: Record<string, string[]> = {}
+  try {
+    quoted = await explainFired({ text, raw, codes: flagsRaw.map((f) => f?.code).filter((c): c is string => typeof c === "string"), context: kind === "perp" ? "perp" : undefined, keyPrefixes: Object.keys(intent) })
+  } catch (e) {
+    logFault("try.quoted", e)
+    quoted = {}
+  }
   const flags_detail = flagsRaw
     .filter((f) => f && typeof f.code === "string")
-    .map((f) => ({ code: f.code as string, ...describeCode(f.code as string), ...(typeof f.evidence === "string" ? { evidence: f.evidence } : {}) }))
+    .map((f) => ({
+      code: f.code as string,
+      ...describeCode(f.code as string),
+      ...(typeof f.evidence === "string" ? { evidence: f.evidence } : {}),
+      ...(quoted[f.code as string] ? { quoted: quoted[f.code as string] } : {}),
+    }))
   const unknown = Array.isArray(result.unknown_fields) ? (result.unknown_fields as unknown[]).filter((u): u is string => typeof u === "string") : []
   const flags = [...flags_detail.map((f) => f.code), ...unknown.map((u) => `unknown:${u}`)]
   let intent_hash: string | null = null

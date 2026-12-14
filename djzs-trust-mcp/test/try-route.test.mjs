@@ -257,6 +257,24 @@ check(2, "the text names the cap and that nothing moves", TRY_MESSAGE_FORMAT.inc
   check(62, "a PASS carries no unsettled", p.body.verdict === "PASS" && !("unsettled" in p.body), p.body.verdict)
 }
 
+// 10. A fired code names the sentence it stands on (2026-12-14): `quoted` on a quote-gated flag, from the
+//     readings the pipeline already ran. Telemetry only: no extra model call, the engine's verdict_hash.
+{
+  const { createHash } = await import("node:crypto")
+  const env = { TELEMETRY: fakeD1() }
+  const model = stubModel(PM_EXTRACTION)
+  const f = await j(await handleTryVerdict(post({ kind: "pm", intent: PM_INTENT, anon: "dddddddddddddddddddddddddddddddd" }), env, model))
+  const by = Object.fromEntries((f.body.flags_detail ?? []).map((d) => [d.code, d]))
+  check(63, "a fired M03 quotes the caller's sentence, without the rendered key prefix", f.body.verdict === "FAIL" && JSON.stringify(by["DJZS-M03"]?.quoted) === '["gut feel, roughly a 60 percent chance"]', JSON.stringify(f.body.flags_detail))
+  check(64, "a fired M04 quotes the sentence holding its quote", Array.isArray(by["DJZS-M04"]?.quoted) && by["DJZS-M04"].quoted.length === 1 && by["DJZS-M04"].quoted[0].includes("everyone knows it"), JSON.stringify(by["DJZS-M04"]))
+  const pre = JSON.stringify({ flags: [...f.body.flags_detail.map((d) => d.code)].sort(), risk_score: f.body.risk_score, unknown_fields: f.body.unknown_fields, verdict: f.body.verdict })
+  check(65, "one extraction (3 calls), and the verdict_hash is the engine's own over its four fields", model.calls() === 3 && f.body.verdict_hash === "0x" + createHash("sha256").update(pre).digest("hex"), f.body.verdict_hash)
+  // A quote the readings made but which is not in the text never reaches `quoted` (the extraction gate demotes it).
+  const ghost = { ...PM_EXTRACTION, probability_basis: { state: "absent", quote: "a sentence the caller never wrote" } }
+  const g = await j(await handleTryVerdict(post({ kind: "pm", intent: PM_INTENT, anon: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" }), env, stubModel(ghost)))
+  check(66, "an unplaceable quote: no M03, and no quoted invented for it", !g.body.flags.includes("DJZS-M03") && (g.body.flags_detail ?? []).every((d) => d.code === "DJZS-M04" ? Array.isArray(d.quoted) : !("quoted" in d)), JSON.stringify(g.body.flags_detail))
+}
+
 // ── wallet-free path (2026-10-24): `anon` id instead of address + signature ──
 {
   const db = fakeD1()
