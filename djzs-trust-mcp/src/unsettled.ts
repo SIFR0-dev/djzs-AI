@@ -269,3 +269,68 @@ export async function explainUnsettled(args: ExplainArgs): Promise<UnsettledFiel
     return { field, why, states, sentences }
   })
 }
+
+/**
+ * Which sentence a FIRED code stands on (2026-12-14). The quote-gated codes fire only on a consensus
+ * absent, and a consensus absent needs every reading to quote the same span (evidence-unanimity), so the
+ * quote is the caller's own text and names exactly what the code stands on. Before this the free route
+ * returned only the rule's generic text, and a tester could not tell which sentence kept M03 firing.
+ *
+ * Read-only telemetry over readings the pipeline already ran: no model call, nothing reaches the engine,
+ * so verdict, risk_score, flags and verdict_hash are untouched. A quote that cannot be placed in the text
+ * is left out rather than shown unplaced.
+ */
+export const FIRED_CODE_FIELD: Readonly<Record<string, string>> = {
+  "DJZS-M01": "resolution_engagement",
+  "DJZS-M03": "probability_basis",
+  "DJZS-M04": "edge_claim",
+  "DJZS-S01": "thesis_statement",
+}
+
+export interface FiredArgs {
+  /** The exact text the extraction read (renderIntentText of the intent). */
+  text: string
+  /** ConsensusExtractionResult.raw: a JSON array of the readings, as returned by the model. */
+  raw: string
+  /** Codes the engine fired. Codes without a quote-gated field are ignored. */
+  codes: readonly string[]
+  context?: ExtractionContext
+  keyPrefixes?: readonly string[]
+}
+
+/** code → the sentences its absent readings quoted, in text order. Codes with nothing placeable are omitted. */
+export async function explainFired(args: FiredArgs): Promise<Record<string, string[]>> {
+  const wanted = args.codes.filter((c) => c in FIRED_CODE_FIELD)
+  if (wanted.length === 0) return {}
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(args.raw)
+  } catch {
+    return {}
+  }
+  if (!Array.isArray(parsed)) return {}
+  const readings = await Promise.all(
+    parsed.map(async (r) => {
+      const raw = typeof r === "string" ? r : ""
+      const { input } = await extractAuditInput(args.text, async () => raw, args.context)
+      return { input: input as unknown as Record<string, { state?: unknown }>, json: parseReading(raw) }
+    }),
+  )
+  const sents = splitSentences(args.text)
+  const prefixes = args.keyPrefixes ?? []
+  const out: Record<string, string[]> = {}
+  for (const code of wanted) {
+    const field = FIRED_CODE_FIELD[code]
+    const spans = new Map<string, number[]>()
+    for (const r of readings) {
+      // Only an absent that survived the extraction layer's verbatim gate is the caller's text.
+      if (r.input[field]?.state !== "absent") continue
+      const q = quoteOf(r.json, field)
+      const at = q ? locateExact(q, sents) : null
+      if (at) spans.set(at.join(","), at)
+    }
+    const texts = [...spans.values()].sort((a, b) => a[0] - b[0]).map((idx) => displayText(args.text, sents, idx, prefixes))
+    if (texts.length > 0) out[code] = texts
+  }
+  return out
+}
