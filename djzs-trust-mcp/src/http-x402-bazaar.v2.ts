@@ -438,7 +438,7 @@ function getMppx(env: X402Env) {
 }
 
 export const DESCRIPTION =
-  "DJZS adversarial logic audit of a prediction-market trade intent. Deterministic verdict (PASS/WAIT/FAIL) with risk score, defect flags, verdict_hash, and on-chain Proof-of-Logic receipt. Out-of-scope requests are refused WITHOUT CHARGE. Audit, not advice.";
+  "Pre-trade check for a Polymarket or Kalshi bet that audits the REASON behind it, not the odds. Flags odds with no source and a bet with no condition that would prove it wrong. Returns PASS/WAIT/FAIL, a risk score and the reasons, with an on-chain receipt on Base. Out-of-scope requests refused without charge. Audit, not advice.";
 
 /** Which paid surface a request is for. The PM spec is the default so the original route is byte-identical. */
 export interface ResourceSpec {
@@ -464,7 +464,7 @@ export const PM_RESOURCE: ResourceSpec = {
 };
 export const PERP_RESOURCE_URL = "https://mcp.djzs.ai/x402/verify_perp_trade" as const;
 export const PERP_DESCRIPTION =
-  "DJZS adversarial logic audit of a perpetual or spot TRADE intent — direction, size, leverage, entry, stop, target, venue, and the REASON. Deterministic verdict (PASS/WAIT/FAIL) with risk score, defect flags, verdict_hash, and on-chain Proof-of-Logic receipt. A position stated with no thesis FAILS (DJZS-S01); an unbounded position FAILS (DJZS-X01). Prediction-market bets are refused WITHOUT CHARGE. Audit, not advice.";
+  "Pre-trade check for AI trading agents that audits the REASON for a perp or spot trade, not the market. A bounded position with no reason FAILS (S01). A position with no stop and no invalidation FAILS (X01). Returns PASS/WAIT/FAIL, a risk score and the reasons, with an on-chain receipt on Base. Run it alongside any slippage, funding or token-safety check. Prediction-market bets refused without charge. Audit, not advice.";
 export const PERP_RESOURCE: ResourceSpec = {
   url: PERP_RESOURCE_URL,
   description: PERP_DESCRIPTION,
