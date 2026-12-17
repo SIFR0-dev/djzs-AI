@@ -105,6 +105,9 @@ jobs:
       - name: "Settlement check (DJZS-SET-v0.1): the thesis's settlement dates and figures against the venue's own rules; every status and its precedence; verdict and verdict_hash unchanged by it (offline)"
         run: npx tsx test/settlement-check.test.ts
         working-directory: djzs-trust-mcp
+      - name: "Extraction lanes (DJZS-LANES-v0.1) and extraction cache: off is byte-identical; a fact the lanes split on is unknown; every lane outage throws (uncharged); shadow never changes the response (offline)"
+        run: npx tsx test/lanes.test.ts
+        working-directory: djzs-trust-mcp
       - name: Error hygiene — no response carries raw error text (the built bundle in workerd, every dependency failing with a provider-URL sentinel)
         run: npx tsx test/error-leak.bundle.test.mjs
         working-directory: djzs-trust-mcp

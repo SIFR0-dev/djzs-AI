@@ -39,6 +39,7 @@ import { base } from "viem/chains"
 import type { ModelFn } from "../../server/engine-v2/extraction-layer"
 import { buildAnthropicModelFn, runVerifyPmTradeDetailed, type VerifyPmTradeResult } from "./verify-pm-trade"
 import { runVerifyPerpTradeDetailed } from "./verify-perp-trade"
+import { pipelineOptions, type LanesEnv } from "./lanes"
 import { startSourceCheck, type SourcesBlock } from "./source-check"
 import { startSettlementCheck, type SettlementBlock } from "./settlement-check"
 import { explainUnsettled, type UnsettledField } from "./unsettled"
@@ -104,7 +105,7 @@ export interface QuotaDB {
   }
 }
 
-export interface TryEnv {
+export interface TryEnv extends LanesEnv {
   ANTHROPIC_API_KEY?: string
   BASE_RPC_URL?: string
   TELEMETRY?: QuotaDB
@@ -356,7 +357,9 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
   const quota = { day, limit: keyLimit, used, remaining: Math.max(0, keyLimit - used), resets_at: nextUtcMidnight() }
 
   // 4. the same pipeline the paid route runs, once
-  const runner: Runner = kind === "perp" ? (t, m) => runVerifyPerpTradeDetailed(t, m) : runVerifyPmTradeDetailed
+  // DJZS-LANES-v0.1: the free verdict runs the same lanes the paid one does. Unset: {} and nothing changes.
+  const opts = pipelineOptions(env)
+  const runner: Runner = kind === "perp" ? (t, m) => runVerifyPerpTradeDetailed(t, m, undefined, opts) : (t, m) => runVerifyPmTradeDetailed(t, m, opts)
   const text = renderIntentText(intent)
   // The same advisory checks the paid route runs, started beside extraction. Neither is scored, neither can fail the
   // verdict, and both lead the answer. The settlement check reads market rules, so it runs for prediction markets only.

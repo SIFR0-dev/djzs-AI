@@ -11,10 +11,10 @@
  * No file under server/ or shared/ is modified — the seam is the injectable ModelFn.
  */
 import {
-  extractAuditInputConsensus,
   EXTRACTION_CONTRACT_VERSION,
   type ModelFn,
 } from "../../server/engine-v2/extraction-layer";
+import { extractConsensus, SCOPE_SPLIT_REASON, type PipelineOptions } from "./lanes";
 import { runDeterministicAudit } from "../../server/engine-v2/deterministic-engine";
 import { SCHEMA_VERSION, WEIGHTS_HASH, TAXONOMY_HASH } from "@shared/audit-schema";
 import { PM_SCHEMA_VERSION, PM_WEIGHTS_HASH, PM_TAXONOMY_HASH } from "@shared/pm-taxonomy";
@@ -72,8 +72,9 @@ export type VerifyPmTradeResult = Record<string, unknown>;
 export async function runVerifyPmTrade(
   intent: string,
   modelFn: ModelFn,
+  opts: PipelineOptions = {},
 ): Promise<VerifyPmTradeResult> {
-  return (await runVerifyPmTradeDetailed(intent, modelFn)).result;
+  return (await runVerifyPmTradeDetailed(intent, modelFn, opts)).result;
 }
 
 /**
@@ -85,8 +86,25 @@ export async function runVerifyPmTrade(
 export async function runVerifyPmTradeDetailed(
   intent: string,
   modelFn: ModelFn,
+  opts: PipelineOptions = {},
 ): Promise<{ result: VerifyPmTradeResult; raw: string }> {
-  const r = await extractAuditInputConsensus(intent, modelFn, 3);
+  // opts = {} is extractAuditInputConsensus(intent, modelFn, 3), the call made here before DJZS-LANES-v0.1.
+  const r = await extractConsensus(intent, modelFn, undefined, opts);
+
+  // DJZS-LANES-v0.1 enforce: the two lanes disagree on scope. Refused, never audited either way.
+  if (r.scopeSplit) {
+    return {
+      result: {
+        schema_version: "DJZS-ENGINE-V2",
+        tool: "verify_pm_trade",
+        in_scope: false,
+        reason: SCOPE_SPLIT_REASON,
+        verdict: null,
+        ...(r.lanes ? { lanes: r.lanes } : {}),
+      },
+      raw: r.raw,
+    };
+  }
 
   // PM-ONLY SCOPE (ratified): never silently run a perp audit on a non-PM intent.
   if (r.input.audit_context !== "prediction_market") {
@@ -139,6 +157,8 @@ export async function runVerifyPmTradeDetailed(
       `WAIT: ${result.unknown_fields.length} field(s) unresolvable from intent — ` +
       `[${result.unknown_fields.join(", ")}]. Clarify intent and re-audit.`;
   }
+  // DJZS-LANES-v0.1 enforce only: which lanes read the thesis and what they split on. Absent otherwise.
+  if (r.lanes) response.lanes = r.lanes;
 
   return { result: response, raw: r.raw };
 }

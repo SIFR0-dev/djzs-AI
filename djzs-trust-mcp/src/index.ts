@@ -46,6 +46,7 @@ import { handleX402VerifyPmTrade, settlementUncertain, PAY_TO, PM_RESOURCE, PERP
 import { createEngineAdapter } from "./engine-adapter"
 import { startSourceCheck, type SourcesBlock } from "./source-check"
 import { startSettlementCheck, type SettlementBlock } from "./settlement-check"
+import { pipelineOptions } from "./lanes"
 import {
   handleTryExample, handleTryQuota, handleTryVerdict,
   TRY_ANON_DAILY_LIMIT, TRY_ANON_ID_RE, TRY_DAILY_LIMIT, TRY_GLOBAL_DAILY_LIMIT_DEFAULT, TRY_MAX_INTENT_BYTES, TRY_KINDS,
@@ -123,6 +124,15 @@ interface Env {
   FIRECRAWL_API_KEY?: string
   /** DJZS-SET-v0.1 settlement check. Plain var; "off" switches venue reads off. Default on (public venue APIs, no key). */
   SETTLEMENT_CHECK?: string
+  /** DJZS-LANES-v0.1. Plain var: off (default) | shadow | enforce. See docs/concepts/extraction-lanes.md. */
+  EXTRACTION_LANES?: string
+  /** DJZS-LANES-v0.1 second lane: OpenAI-compatible base URL (plain var), model id (plain var), key (SECRET), timeout ms (plain var). */
+  SECOND_LANE_URL?: string
+  SECOND_LANE_MODEL?: string
+  SECOND_LANE_API_KEY?: string
+  SECOND_LANE_TIMEOUT_MS?: string
+  /** Extraction cache lifetime in seconds. Plain var. Unset or 0: no cache. */
+  EXTRACTION_CACHE_TTL_SECONDS?: string
   /** EVM private key hex signing PoL DataItems. Absent => anchoring reports "disabled"; audits still run. */
   IRYS_UPLOAD_KEY?: string
   /** Irys upload node. Defaults to devnet (D3 ruling); mainnet cutover flips this var. */
@@ -638,7 +648,7 @@ function buildServer(env: Env): McpServer {
     // DJZS-SRC-v0.2 and DJZS-SET-v0.1: started beside extraction; attached to the response only. Not scored.
     const sourcesP: Promise<SourcesBlock> = startSourceCheck(env, intent)
     const settlementP: Promise<SettlementBlock> = startSettlementCheck(env, intent)
-    const result = await runVerifyPmTrade(intent, modelFn)
+    const result = await runVerifyPmTrade(intent, modelFn, pipelineOptions(env))
 
     // OUT-OF-SCOPE = NOT CHARGED. The agents/x402 middleware settles payment
     // only when the tool result carries no isError flag (settlePayment guard
@@ -778,7 +788,7 @@ function buildServer(env: Env): McpServer {
     // bracket feeds only the non-scoring mechanics block (break-even hit rate); never the verdict or its hash.
     // DJZS-SRC-v0.2: started beside extraction; attached to the response only. Not scored.
     const sourcesP: Promise<SourcesBlock> = startSourceCheck(env, intent)
-    const result = await runVerifyPerpTrade(intent, modelFn, bracket)
+    const result = await runVerifyPerpTrade(intent, modelFn, bracket, pipelineOptions(env))
 
     // OUT-OF-SCOPE = NOT CHARGED. The agents/x402 middleware settles payment
     // only when the tool result carries no isError flag (settlePayment guard
@@ -2048,7 +2058,7 @@ app.post("/x402/verify", async (c) => {
   }
   let result: Record<string, unknown>
   try {
-    result = (await runVerifyPmTrade(intent, buildAnthropicModelFn(env.ANTHROPIC_API_KEY))) as unknown as Record<string, unknown>
+    result = (await runVerifyPmTrade(intent, buildAnthropicModelFn(env.ANTHROPIC_API_KEY), pipelineOptions(env))) as unknown as Record<string, unknown>
   } catch (e) {
     // Handler failure is NOT the payer's fault: refuse and do not settle.
     logFault("x402.legacy.audit", e)
@@ -2191,7 +2201,7 @@ app.all("/x402/verify_perp_trade", async (c) => {
     EAS_RESOLVER_ADDRESS: env.EAS_RESOLVER_ADDRESS,
   }
   try {
-    return await handleX402VerifyPmTrade(c.req.raw, x402Env, createEngineAdapter(env, undefined, runVerifyPerpTrade as unknown as typeof runVerifyPmTrade, { settlementCheck: false }), PERP_RESOURCE)
+    return await handleX402VerifyPmTrade(c.req.raw, x402Env, createEngineAdapter(env, undefined, ((t: string, m: Parameters<typeof runVerifyPmTrade>[1], o?: Parameters<typeof runVerifyPmTrade>[2]) => runVerifyPerpTrade(t, m, undefined, o)) as unknown as typeof runVerifyPmTrade, { settlementCheck: false }), PERP_RESOURCE)
   } catch (e) {
     // handleX402VerifyPmTrade answers its own failures and owns what settled and what did not.
     // This is the last resort, so it claims nothing about the money.

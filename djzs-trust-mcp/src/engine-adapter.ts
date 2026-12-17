@@ -27,6 +27,7 @@ import type { EngineAdapter, ScopeResult, VerdictResult } from "./http-x402-baza
 import type { VerdictTally } from "../../server/engine-v2/verdict-rule"
 import { startSourceCheck, type SourcesBlock } from "./source-check"
 import { startSettlementCheck, type SettlementBlock } from "./settlement-check"
+import { pipelineOptions, type LanesEnv, type PipelineOptions } from "./lanes"
 
 /** Structural check on the engine's tally, so a malformed one is dropped rather than attested. */
 function isTally(t: unknown): t is VerdictTally {
@@ -37,7 +38,7 @@ function isTally(t: unknown): t is VerdictTally {
 }
 
 /** Only the binding this adapter reads. Request-scoped, never module-scope. */
-export interface EngineAdapterEnv {
+export interface EngineAdapterEnv extends LanesEnv {
   ANTHROPIC_API_KEY?: string
   /** DJZS-SRC-v0.2 source check. Absent => every cited source reports not_checked; the audit is unchanged. */
   FIRECRAWL_API_KEY?: string
@@ -115,7 +116,7 @@ export function createEngineAdapter(
   env: EngineAdapterEnv,
   modelFn?: ModelFn,
   /** Which pipeline audits the intent. Default: the PM pipeline (unchanged behavior). */
-  runner: (text: string, model: ModelFn) => Promise<VerifyPmTradeResult> = runVerifyPmTrade,
+  runner: (text: string, model: ModelFn, opts?: PipelineOptions) => Promise<VerifyPmTradeResult> = runVerifyPmTrade,
   options: EngineAdapterOptions = {},
 ): EngineAdapter {
   /** intent_sha256 -> in-flight/settled pipeline run. One entry per request in practice. */
@@ -136,7 +137,8 @@ export function createEngineAdapter(
     // They LEAD the result: a reader sees what the sources and the market's rules say before the verdict.
     const sources = startSourceCheck(env, text)
     const settlement: Promise<SettlementBlock> | null = options.settlementCheck === false ? null : startSettlementCheck(env, text)
-    const p = runner(text, model).then(async (r) =>
+    // DJZS-LANES-v0.1 and the extraction cache, from env. Unset: {} and the pipeline is exactly as before.
+    const p = runner(text, model, pipelineOptions(env)).then(async (r) =>
       r.in_scope === true
         ? ({ sources: await sources, ...(settlement ? { settlement_check: await settlement } : {}), ...r } as VerifyPmTradeResult)
         : r)
