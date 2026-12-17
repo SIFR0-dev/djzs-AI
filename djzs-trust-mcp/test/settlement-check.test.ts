@@ -1,14 +1,15 @@
 /**
- * DJZS-SET-v0.1 — offline test. Stub venue getter built from the recorded venue fixtures; no network, no model.
+ * DJZS-SET-v0.2 — offline test. Stub venue getter built from the recorded venue fixtures; no network, no model.
  *
  * Pins: market discovery from the intent (venue URL, Kalshi ticker, `market:` line), sentence classification
- * (settlement vs invalidation), date parsing, the price/odds strip, every comparison and status and their
+ * (settlement vs invalidation vs v0.2 outcome sentences), date parsing, the price/odds/clock-time strip, the
+ * outcome-figure guards (background sentences, spans, distance from the market's line), every comparison and status and their
  * precedence, fail-soft on any venue failure, and NON-SCORING: the settlement block never enters the verdict,
  * risk_score, flags, verdict_hash, intent_sha256 or tally on the x402 adapter.
  */
 import { readFileSync } from "node:fs"
 import {
-  marketRefs, sentences, datesIn, settlementFigureText, compareWithRules, runSettlementCheck, buildVenueGetter,
+  marketRefs, sentences, datesIn, settlementFigureText, outcomeFigures, compareWithRules, runSettlementCheck, buildVenueGetter,
   fromKalshiMarketRecord, fromKalshiEventRecord, fromPolymarketRecord, SETTLEMENT_CHECK_CONTRACT, type VenueGetter,
 } from "../src/settlement-check"
 import { createEngineAdapter } from "../src/engine-adapter"
@@ -116,6 +117,55 @@ const btc = fixtureGetter({ [`${POLY}/markets?slug=will-bitcoin-reach-95000-by-d
 const bq = await runSettlementCheck("YES per https://polymarket.com/market/will-bitcoin-reach-95000-by-december-31-2026: it resolves YES at $95,000 on December 31, 2026.", btc, NOW)
 check("a threshold stated only in the market's question matches", [bq.status, bq.comparisons.map((c) => [c.check, c.result])], ["aligned", [["resolution_date", "match"], ["threshold", "match"]]])
 check("the excerpt is the rule, not the question", bq.rule_excerpt?.startsWith("This market will resolve"), true)
+
+// ── v0.2: outcome sentences, a line argued in plain words ─────────────────
+// The fields the check reads, recorded from the venue on 2026-12-17.
+const KXFED_T575 = { market: {
+  ticker: "KXFED-27JAN-T5.75", event_ticker: "KXFED-27JAN",
+  title: "Will the upper bound of the federal funds rate be above 5.75% following the Fed's Jan 27, 2027 meeting?",
+  yes_sub_title: "Above 5.75%",
+  rules_primary: "If the upper bound of the target federal funds rate published on the Federal Reserve's official website is greater than 5.75% following the Federal Reserve's Jan 27, 2027 meeting, then the market resolves to Yes.",
+  rules_secondary: "This market will expire the first 2:05 PM ET following the release of a Federal Reserve statement for their Jan 27, 2027 meeting or one week following the last day of that meeting.",
+  status: "active", close_time: "2027-01-27T18:55:00Z", expected_expiration_time: "2027-01-27T19:05:00Z", floor_strike: 5.75, strike_type: "greater",
+} }
+const fed575 = fixtureGetter({ [`${KALSHI}/markets/KXFED-27JAN-T5.75`]: KXFED_T575 })
+const NOW2 = new Date("2026-12-17T03:00:00Z")
+
+// The first live probe after the v0.1 deploy: v0.1 answered `aligned` with one comparison (the invalidation date).
+const PROBE = "Buying YES on Kalshi KXFED-27JAN-T5.75. The Fed keeps rates where they are at the January 27 meeting, so the upper bound stays above 5.50%. I exit if the January 27 statement signals a cut. Odds: 70% from CME FedWatch on December 16."
+const p1 = await runSettlementCheck(PROBE, fed575, NOW2)
+check("v0.2: a line argued in plain words that the market does not pay on is a conflict",
+  [p1.contract, p1.status, p1.comparisons.map((c) => [c.check, c.result])],
+  ["DJZS-SET-v0.2", "conflict", [["resolution_date", "match"], ["threshold", "conflict"], ["invalidation_date", "match"]]])
+check("v0.2: the conflict names the figure argued and the figure paid on",
+  /^The thesis argues 5\.5%; the market pays on .*5\.75/.test(p1.comparisons.find((c) => c.check === "threshold")?.venue ?? ""), true)
+
+const p2 = await runSettlementCheck(PROBE.replace("above 5.50%", "above 5.75%"), fed575, NOW2)
+check("v0.2: the same sentence on the market's own line matches",
+  [p2.status, p2.comparisons.map((c) => [c.check, c.result])],
+  ["aligned", [["resolution_date", "match"], ["threshold", "match"], ["invalidation_date", "match"]]])
+
+check("v0.2: outcome figures need a comparison word right before them; spans, background, odds and bare chart intervals give none", [
+  outcomeFigures("The upper bound stays above 5.50% and BTC hits $95,000 or tops 150k.").map((f) => f.canonical),
+  outcomeFigures("Rates hold over 3 meetings and above 30 days of data.").length,
+  outcomeFigures("The rate was above 5.50% last year.").length,
+  outcomeFigures("CPI came in above 3.1%.").length,
+  outcomeFigures("Kalshi KXFED-27JAN-T5.75 at 70% odds.").length,
+  outcomeFigures("Volume above 5m on the chart, inflows above $1.2bn.").map((f) => f.canonical),
+], [["5.5%", "95000", "150000"], 0, 0, 0, 0, ["1200000000"]])
+
+const FAR = "Buying YES on KXFED-27JAN-T5.75. With jobless claims above 250,000, the upper bound stays above 5.75%."
+check("v0.2: a figure far from the market's line is about something else and is not compared",
+  (await runSettlementCheck(FAR, fed575, NOW2)).comparisons.map((c) => [c.check, c.result, c.venue.includes("250")]),
+  [["threshold", "match", false]])
+
+const BG = "Buying YES on KXFED-27JAN-T5.75 because the upper bound was above 5.50% last year and nothing has changed."
+check("v0.2: a background sentence is not the bet", (await runSettlementCheck(BG, fed575, NOW2)).status, "not_engaged")
+
+const CLOCK = "Buying YES on KXFED-27JAN-T5.75: it resolves YES above 5% on January 27."
+check("v0.2: a clock time in the rules (2:05 PM ET) is not a figure the market pays on",
+  (await runSettlementCheck(CLOCK, fed575, NOW2)).comparisons.map((c) => [c.check, c.result]),
+  [["resolution_date", "match"], ["threshold", "conflict"]])
 
 // ── the production getter: non-JSON and a thrown fetch are fail-soft ──────
 const g1 = buildVenueGetter((async () => new Response("<html>", { status: 200 })) as unknown as typeof fetch)

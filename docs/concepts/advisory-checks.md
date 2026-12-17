@@ -21,18 +21,20 @@ For each URL in the thesis (up to three), the check reads the page, or the sourc
 
 A language model may propose a passage. It counts only if it appears verbatim in the fetched page, and every figure is matched by exact value. `source_sha256` is the hash of what was read. Source: `djzs-trust-mcp/src/source-check.ts`.
 
-## Market rules (`settlement_check`, DJZS-SET-v0.1)
+## Market rules (`settlement_check`, DJZS-SET-v0.2)
 
 The check finds the market the thesis names: a Kalshi or Polymarket link, a Kalshi ticker in the text, or a `market:` line. It reads the venue's public rules for that market and compares what the thesis states about settlement. No model is involved.
 
 | Comparison                   | What it compares                                                                                       |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `threshold`                  | Figures in the thesis's settlement sentences against the figures and strikes in the rules.             |
-| `resolution_date`            | Dates in the thesis's settlement sentences against the market's close or expiration (2 days' tolerance). |
+| `threshold`                  | Figures in the thesis's settlement and outcome sentences against the figures and strikes in the rules. |
+| `resolution_date`            | Dates in the thesis's settlement and outcome sentences against the market's close or expiration (2 days' tolerance). |
 | `invalidation_date`          | Dates in the thesis's invalidation. A date after the close cannot prove the bet wrong in time.          |
 | `invalidation_is_resolution` | An invalidation that is just the market settling against the position. It tests nothing before settlement. |
 
-Prices, odds and stake sizes are removed before figures are compared, so "buying at 62 cents" is never read as a threshold.
+A settlement sentence uses the market's own words: "resolves", "settles", "pays". An outcome sentence argues the line in plain words, with a comparison word right before the figure: "the upper bound stays above 5.50%", "BTC hits $95,000". Outcome sentences were added in v0.2, after the first live probe of v0.1 argued "above 5.50%" on a market that pays above 5.75% and came back `aligned`. Two guards keep unrelated figures out: a background sentence ("was above 3% last year", "came in at") gives none, and a figure counts only within a factor of two of the market's own line (its strikes, else the figures in its question), so "jobless claims above 250,000" is never compared with a 5.75% strike.
+
+Prices, odds, stake sizes, clock times and the market's own id are removed before figures are compared, so "buying at 62 cents" is never read as a threshold, and neither is the 5.75 inside the ticker `KXFED-27JAN-T5.75`.
 
 | Status            | Meaning                                                                         |
 | ----------------- | ------------------------------------------------------------------------------- |

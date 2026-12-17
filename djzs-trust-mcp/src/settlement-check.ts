@@ -1,5 +1,5 @@
 /**
- * settlement-check.ts — DJZS-SET-v0.1: does the thesis argue the market's own settlement terms?
+ * settlement-check.ts — DJZS-SET-v0.2: does the thesis argue the market's own settlement terms?
  *
  * WHY. The engine can tell whether a thesis ENGAGES resolution (M01) and names what would prove it wrong (M02).
  * It cannot tell whether what the thesis says about resolution matches the market it is betting on. An agent can
@@ -23,7 +23,15 @@
  * WIRE NAME. The block travels as `settlement_check`, never `settlement`: on the legacy /x402/verify route `settlement`
  * already means the PAYMENT settlement (transaction + network), and a reader must never confuse the two.
  *
- * NOT SCORED (v0.1). The block rides beside the verdict like `sources` (DJZS-SRC) and the perp `mechanics` block: it
+ * v0.2 (2026-12-17). v0.1 compared figures only in sentences that use settlement words ("resolves", "settles",
+ * "pays"). A thesis that argues a different line in plain words passed with no comparison: the first live probe
+ * after deploy wrote "the upper bound stays above 5.50%" about KXFED-27JAN-T5.75, a market that pays above 5.75%,
+ * and got `aligned`. v0.2 also reads OUTCOME sentences: a comparison word directly before a figure ("stays above
+ * 5.50%", "hits $95,000"). Two guards keep unrelated figures out: a background sentence (past tense, "last month")
+ * gives none, and a figure counts only within a factor of two of the market's own line (its strikes, else the
+ * figures in its question), so "jobless claims above 250,000" is never compared with a 5.75% strike.
+ *
+ * NOT SCORED (v0.2). The block rides beside the verdict like `sources` (DJZS-SRC) and the perp `mechanics` block: it
  * never enters extraction, risk_score, the verdict, verdict_hash, the PoL certificate or the EAS attestation.
  * Letting a status move the verdict is a versioned taxonomy change and goes through the Q2 acceptance bar first.
  * Every failure is fail-soft: the audit is never blocked, delayed past the budget, or altered.
@@ -40,8 +48,8 @@
  *   not_engaged      the rules were read, but the thesis states no settlement date or figure to compare
  *
  * Comparisons (each reported only when the thesis gives something to compare):
- *   threshold                  figures in the thesis's settlement sentences vs figures in the rules and strikes
- *   resolution_date            dates in the thesis's settlement sentences vs the market's close / expiration
+ *   threshold                  figures in the thesis's settlement and outcome sentences vs figures in the rules and strikes
+ *   resolution_date            dates in the thesis's settlement and outcome sentences vs the market's close / expiration
  *   invalidation_date          dates in the thesis's invalidation sentences: after the close, it cannot fire in time
  *   invalidation_is_resolution the stated invalidation is the market settling against the position, which no one
  *                              can observe before settlement, so it tests nothing
@@ -50,7 +58,7 @@ import { sha256Hex } from "../../server/engine-v2/hash"
 import { extractCitations, figuresIn } from "./source-check"
 import { candidates } from "./try-market-lookup"
 
-export const SETTLEMENT_CHECK_CONTRACT = "DJZS-SET-v0.1" as const
+export const SETTLEMENT_CHECK_CONTRACT = "DJZS-SET-v0.2" as const
 
 const KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
 const POLYMARKET = "https://gamma-api.polymarket.com"
@@ -316,6 +324,8 @@ const MONTH_ALT = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|ju
 const ISO_RE = /\b(20\d{2})-(\d{2})-(\d{2})\b/g
 const MDY_RE = new RegExp(`\\b(${MONTH_ALT})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(20\\d{2}))?\\b`, "gi")
 const DMY_RE = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH_ALT})\\.?(?:,?\\s+(20\\d{2}))?\\b`, "gi")
+/** Clock times are not thresholds either (v0.2): "the first 2:05 PM ET" must not offer 2 or 5. */
+const TIME_RE = /\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?(?:\s*(?:ET|EST|EDT|CT|CST|CDT|PT|PST|PDT|UTC|GMT)\b)?/gi
 
 export interface StatedDate { iso: string; raw: string; year_inferred: boolean }
 
@@ -356,6 +366,11 @@ const dayDiff = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse
 /** Remove what is a price, a probability or a date, so the figures left are thresholds the market could pay on. */
 export function settlementFigureText(sentence: string): string {
   return sentence
+    // v0.2: the market's own id is not a figure the thesis argues: "KXFED-27JAN-T5.75" offered 27 and 5.75, and a
+    // Polymarket slug offers its threshold and year, so a sentence naming the market matched whatever else it said.
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(KALSHI_TICKER_RE, " ")
+    .replace(TIME_RE, " ")
     .replace(ISO_RE, " ")
     .replace(MDY_RE, " ")
     .replace(DMY_RE, " ")
@@ -376,18 +391,85 @@ function venueStates(f: { value: number; percent: boolean; canonical: string }, 
   return venueValues.some((v) => same(v, f.value) || (f.percent && same(v * 100, f.value)))
 }
 
+// ─── Outcome sentences (v0.2) ───────────────────────────────────────────────
+
+type Fig = { value: number; percent: boolean; canonical: string }
+
+const OUTCOME_WORDS = "above|below|over|under|at least|at most|more than|less than|greater than|higher than|lower than|exceed(?:s|ing)?|top(?:s|ping)?|reach(?:es|ing)?|hit(?:s|ting)?|cross(?:es|ing)?|break(?:s|ing)?|beat(?:s|ing)?"
+/** A number that cannot be cut short ("30 days" never yields 3), with an optional unit. */
+const OUTCOME_NUMBER = String.raw`\$?\s?\d[\d,]*(?:\.\d+)?(?![\d,.]?\d)(?:\s*(?:%|percent\b|pct\b|bps\b|k\b|mn?\b|million\b|bn\b|billion\b))?`
+/** A count of time or bars is a span, not a line the market pays on: "over 3 weeks", "above 20 candles". */
+const NOT_A_SPAN = String.raw`(?!\s*(?:days?|weeks?|months?|years?|hours?|minutes?|meetings?|sessions?|quarters?|times?|candles?|bars?)\b)`
+const OUTCOME_FIGURE_RE = new RegExp(
+  String.raw`\b(?:${OUTCOME_WORDS})\s+(?:the\s+)?(${OUTCOME_NUMBER})${NOT_A_SPAN}|(?:>=?|≥|<=?|≤)\s*(${OUTCOME_NUMBER})${NOT_A_SPAN}`,
+  "gi",
+)
+/** Background, not the bet: "was above 5.50% last year", "CPI came in above 3%". */
+const BACKGROUND_RE = /\b(?:last|previous|prior)\s+(?:week|month|quarter|year|meeting|print|reading|close|session|cycle)\b|\bcame in\b|\byesterday\b|\b(?:was|were|has been|had been)\b/i
+
+/** "$95,000" → 95000, "150k" → 150000, "$1.2bn" → 1.2e9, "5.50%" → 5.5 percent. "5m" without "$" is a chart interval: none. */
+function outcomeValue(raw: string): Fig | null {
+  const t = raw.trim()
+  const m = /^\$?\s?(\d[\d,]*(?:\.\d+)?)\s*(%|percent|pct|bps|k|mn?|million|bn|billion)?$/i.exec(t)
+  if (!m) return null
+  if (m[1].includes(",") && !/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(m[1])) return null
+  let value = Number(m[1].replaceAll(",", ""))
+  if (!Number.isFinite(value)) return null
+  const unit = (m[2] ?? "").toLowerCase()
+  const dollar = t.startsWith("$")
+  if (unit === "k") value *= 1e3
+  else if (unit === "m" || unit === "mn" || unit === "million") { if (!dollar) return null; value *= 1e6 }
+  else if (unit === "bn" || unit === "billion") { if (!dollar) return null; value *= 1e9 }
+  const percent = unit === "%" || unit === "percent" || unit === "pct"
+  return { value, percent, canonical: String(value) + (percent ? "%" : "") }
+}
+
+/** Figures a sentence argues the outcome against: a comparison word directly before each. Background sentences give none. */
+export function outcomeFigures(sentence: string): Fig[] {
+  if (BACKGROUND_RE.test(sentence)) return []
+  const out: Fig[] = []
+  for (const m of sentence.matchAll(OUTCOME_FIGURE_RE)) {
+    const f = outcomeValue(m[1] ?? m[2] ?? "")
+    if (f) out.push(f)
+  }
+  return out
+}
+
+/** The market's own line: its strikes, else the figures in its question. */
+function marketLine(record: VenueRecord): number[] {
+  if (record.strikes.length) return record.strikes
+  return figuresIn(record.market.title.replace(TIME_RE, " ").replace(ISO_RE, " ").replace(MDY_RE, " ").replace(DMY_RE, " ")).map((f) => f.value)
+}
+
+/** Within a factor of two of the market's line: a figure further away is about something else. */
+function nearLine(f: Fig, line: number[]): boolean {
+  const candidates = f.percent ? [f.value, f.value / 100] : [f.value]
+  return line.some((r) => r > 0 && candidates.some((v) => v > 0 && v / r >= 0.5 && v / r <= 2))
+}
+
 // ─── Decide (pure) ──────────────────────────────────────────────────────────
 
 /** Pure: (intent, venue record, now) → the comparisons. No I/O. */
 export function compareWithRules(intent: string, record: VenueRecord): SettlementComparison[] {
   const comparisons: SettlementComparison[] = []
   const closeYear = Number((record.market.closes || new Date().toISOString()).slice(0, 4))
-  // Dates in the rules are not thresholds: "December 09, 2026" must not offer 9 as a figure the market pays on.
-  const ruleFigs = figuresIn(record.compared.replace(ISO_RE, " ").replace(MDY_RE, " ").replace(DMY_RE, " "))
+  // Dates and clock times in the rules are not thresholds: "December 09, 2026" must not offer 9, nor "2:05 PM ET" 5.
+  const ruleFigs = figuresIn(record.compared.replace(TIME_RE, " ").replace(ISO_RE, " ").replace(MDY_RE, " ").replace(DMY_RE, " "))
   const venueValues = [...ruleFigs.map((f) => f.value), ...record.strikes]
   const venueFigureList = [...new Set([...ruleFigs.map((f) => f.canonical), ...record.strikes.map(String)])]
   const settleDays = record.settleDays.length ? record.settleDays : record.market.closes ? [record.market.closes] : []
   const ruleExcerpt = excerpt(record.rules)
+  const line = marketLine(record)
+  const resolutionDate = (s: string) => {
+    const dates = datesIn(s, closeYear)
+    if (dates.length && settleDays.length) {
+      const near = dates.some((d) => settleDays.some((sd) => Math.abs(dayDiff(d.iso, sd)) <= DATE_TOLERANCE_DAYS))
+      comparisons.push({
+        check: "resolution_date", result: near ? "match" : "conflict", thesis: s,
+        venue: `The venue settles on ${settleDays.join(" / ")}; the thesis states ${dates.map((d) => d.iso + (d.year_inferred ? " (year inferred)" : "")).join(", ")}.`,
+      })
+    }
+  }
 
   for (const s of sentences(intent)) {
     const isInvalidation = INVALIDATION_RE.test(s)
@@ -413,16 +495,22 @@ export function compareWithRules(intent: string, record: VenueRecord): Settlemen
       continue
     }
 
-    if (!isSettlement) continue
-
-    const dates = datesIn(s, closeYear)
-    if (dates.length && settleDays.length) {
-      const near = dates.some((d) => settleDays.some((sd) => Math.abs(dayDiff(d.iso, sd)) <= DATE_TOLERANCE_DAYS))
+    if (!isSettlement) {
+      // v0.2: an outcome sentence argues a line in plain words ("stays above 5.50%"); compare it like a settlement sentence.
+      const outcome = venueValues.length ? outcomeFigures(s).filter((f) => nearLine(f, line)) : []
+      if (!outcome.length) continue
+      resolutionDate(s)
+      const stated = outcome.filter((f) => venueStates(f, venueValues))
       comparisons.push({
-        check: "resolution_date", result: near ? "match" : "conflict", thesis: s,
-        venue: `The venue settles on ${settleDays.join(" / ")}; the thesis states ${dates.map((d) => d.iso + (d.year_inferred ? " (year inferred)" : "")).join(", ")}.`,
+        check: "threshold", result: stated.length ? "match" : "conflict", thesis: s,
+        venue: stated.length
+          ? `The rules state ${[...new Set(stated.map((f) => f.canonical))].join(", ")}.`
+          : `The thesis argues ${[...new Set(outcome.map((f) => f.canonical))].join(", ")}; the market pays on ${venueFigureList.slice(0, 12).join(", ") || "no figures"}. Rule: ${ruleExcerpt}`,
       })
+      continue
     }
+
+    resolutionDate(s)
 
     const figs = figuresIn(settlementFigureText(s))
     if (figs.length && venueValues.length) {

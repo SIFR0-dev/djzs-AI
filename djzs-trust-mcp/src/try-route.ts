@@ -115,7 +115,7 @@ export interface TryEnv extends LanesEnv {
   TRY_MCP_DAILY_LIMIT?: string
   /** DJZS-SRC-v0.2. SECRET. Absent => cited sources report not_checked. The free verdict leads with the same check the paid one does. */
   FIRECRAWL_API_KEY?: string
-  /** DJZS-SET-v0.1. Plain var; "off" switches venue reads off. Default on. */
+  /** DJZS-SET-v0.2. Plain var; "off" switches venue reads off. Default on. */
   SETTLEMENT_CHECK?: string
 }
 

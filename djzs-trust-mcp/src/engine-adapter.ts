@@ -42,13 +42,13 @@ export interface EngineAdapterEnv extends LanesEnv {
   ANTHROPIC_API_KEY?: string
   /** DJZS-SRC-v0.2 source check. Absent => every cited source reports not_checked; the audit is unchanged. */
   FIRECRAWL_API_KEY?: string
-  /** DJZS-SET-v0.1 settlement check. Plain var; "off" switches venue reads off (status not_checked). Default on. */
+  /** DJZS-SET-v0.2 settlement check. Plain var; "off" switches venue reads off (status not_checked). Default on. */
   SETTLEMENT_CHECK?: string
 }
 
 /** Which advisory checks ride beside this adapter's verdicts. The perp route has no market rules to compare. */
 export interface EngineAdapterOptions {
-  /** DJZS-SET-v0.1. Default true. */
+  /** DJZS-SET-v0.2. Default true. */
   settlementCheck?: boolean
 }
 
@@ -132,7 +132,7 @@ export function createEngineAdapter(
       return Promise.reject(new Error("EXTRACTION_UNAVAILABLE: ANTHROPIC_API_KEY not configured"))
     }
     const text = renderIntentText(intent)
-    // DJZS-SRC-v0.2 and DJZS-SET-v0.1 run beside extraction, not after it, and are attached only to an in-scope
+    // DJZS-SRC-v0.2 and DJZS-SET-v0.2 run beside extraction, not after it, and are attached only to an in-scope
     // result. Neither is SCORED: they never reach the engine, verdict_hash, the attestation or the certificate.
     // They LEAD the result: a reader sees what the sources and the market's rules say before the verdict.
     const sources = startSourceCheck(env, text)
@@ -172,7 +172,7 @@ export function createEngineAdapter(
       const sources = (result as { sources?: SourcesBlock }).sources
       const settlement_check = (result as { settlement_check?: SettlementBlock }).settlement_check
       return {
-        // DJZS-SRC-v0.2 and DJZS-SET-v0.1, non-scoring: first on the wire, never inside the verdict.
+        // DJZS-SRC-v0.2 and DJZS-SET-v0.2, non-scoring: first on the wire, never inside the verdict.
         ...(sources ? { sources } : {}),
         ...(settlement_check ? { settlement_check } : {}),
         verdict,

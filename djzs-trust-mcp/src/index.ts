@@ -122,7 +122,7 @@ interface Env {
   ANTHROPIC_API_KEY?: string
   /** DJZS-SRC-v0.2 source check (Firecrawl). SECRET. Absent => cited sources report not_checked; audits unchanged. */
   FIRECRAWL_API_KEY?: string
-  /** DJZS-SET-v0.1 settlement check. Plain var; "off" switches venue reads off. Default on (public venue APIs, no key). */
+  /** DJZS-SET-v0.2 settlement check. Plain var; "off" switches venue reads off. Default on (public venue APIs, no key). */
   SETTLEMENT_CHECK?: string
   /** DJZS-LANES-v0.1. Plain var: off (default) | shadow | enforce. See docs/concepts/extraction-lanes.md. */
   EXTRACTION_LANES?: string
@@ -357,7 +357,7 @@ const TRADE_AUDIT_OUTPUT = z.looseObject({
   mechanics: z.looseObject({}).optional().describe("verify_perp_trade only: non-scoring execution mechanics"),
   pol_certificate: z.looseObject({}).optional().describe("Anchoring status and Irys id of the Proof-of-Logic certificate"),
   trust_score: z.looseObject({}).optional().describe("On-chain trust-score write status, when agent_address was given"),
-  settlement_check: z.looseObject({}).optional().describe("DJZS-SET-v0.1, non-scoring, verify_pm_trade only: the settlement dates and figures the thesis states, compared with the venue's own rules for the Kalshi or Polymarket market it names (aligned, conflict, not_engaged, market_not_open, not_found, unreachable, no_market, not_checked), with the sha256 of the rules read"),
+  settlement_check: z.looseObject({}).optional().describe("DJZS-SET-v0.2, non-scoring, verify_pm_trade only: the settlement dates and figures the thesis states, compared with the venue's own rules for the Kalshi or Polymarket market it names (aligned, conflict, not_engaged, market_not_open, not_found, unreachable, no_market, not_checked), with the sha256 of the rules read"),
   sources: z.looseObject({}).optional().describe("DJZS-SRC-v0.2, non-scoring: for each URL the thesis cites, whether the source carries the claim (supported, figure_not_in_source, span_figure_mismatch, no_supporting_span, unreachable, not_checked), read from the page or, for Polymarket event and FRED series links, from the source data itself (route), with the sha256 of what was read and when (fetched_at)"),
 })
 
@@ -645,7 +645,7 @@ function buildServer(env: Env): McpServer {
       }
     }
     const modelFn = buildAnthropicModelFn(env.ANTHROPIC_API_KEY)
-    // DJZS-SRC-v0.2 and DJZS-SET-v0.1: started beside extraction; attached to the response only. Not scored.
+    // DJZS-SRC-v0.2 and DJZS-SET-v0.2: started beside extraction; attached to the response only. Not scored.
     const sourcesP: Promise<SourcesBlock> = startSourceCheck(env, intent)
     const settlementP: Promise<SettlementBlock> = startSettlementCheck(env, intent)
     const result = await runVerifyPmTrade(intent, modelFn, pipelineOptions(env))

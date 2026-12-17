@@ -98,7 +98,7 @@ export interface VerdictResult {
   pol_certificate?: unknown;
   /** DJZS-SRC-v0.2 source check: non-scoring, never enters the verdict, its hash or the attestation. */
   sources?: unknown;
-  /** DJZS-SET-v0.1 settlement check: the thesis's settlement dates and figures against the venue's rules. Non-scoring. */
+  /** DJZS-SET-v0.2 settlement check: the thesis's settlement dates and figures against the venue's rules. Non-scoring. */
   settlement_check?: unknown;
 }
 
