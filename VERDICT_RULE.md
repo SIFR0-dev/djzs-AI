@@ -30,8 +30,14 @@ rest of the tally:
 
 ```
 bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,
-uint8 unknownCount,bool bounded,bool thesisPresent
+uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash
 ```
+
+`policyHash` is reserved for the operator's policy: a hash the operator computes over the policy its
+agent ran under, `bytes32(0)` when none was given. The resolver records it and indexes it in
+`VerdictChecked`, so an operator can find every verdict checked under its policy. The rule never
+reads it, so it cannot change a verdict or a risk score. It was added before v3 was registered,
+because a registered schema cannot change.
 
 EAS calls the resolver on every attestation under the schema. The resolver derives the verdict from
 the tally with `DJZSVerdictRule` and returns false when the stated verdict or risk score differs, and

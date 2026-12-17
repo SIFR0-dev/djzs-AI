@@ -18,9 +18,13 @@ export const ATTESTER        = "0xfB0e11471D41f88D1eE43A1bA38d885fb6b77824" as c
  * address: schemaUIDv3(resolver). The resolver derives the verdict from the tally with
  * DJZSVerdictRule and refuses the attestation when the stated verdict or risk score differs.
  * Must equal DJZSVerdictResolver.SCHEMA, character for character.
+ *
+ * policyHash (last field) is reserved for the operator's policy: a hash the operator computes over the
+ * policy its agent ran under, ZERO32 when none was given. Recorded and indexed by the resolver, never read
+ * by the rule, so it cannot change a verdict. Reserved before v3 is registered because a schema is immutable.
  */
 export const EAS_SCHEMA_V3 =
-  "bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent" as const;
+  "bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash" as const;
 export function schemaUIDv3(resolver: Address): Hex {
   return keccak256(encodePacked(["string", "address", "bool"], [EAS_SCHEMA_V3, resolver, false]));
 }
@@ -38,12 +42,14 @@ const EAS_ABI = parseAbi([
   "event Attested(address indexed recipient, address indexed attester, bytes32 uid, bytes32 indexed schemaUID)",
 ]);
 const VERDICT_PARAMS = [{ type: "bytes32" }, { type: "string" }, { type: "uint8" }, { type: "string[]" }, { type: "string" }] as const;
-const VERDICT_PARAMS_V3 = [...VERDICT_PARAMS, { type: "uint8" }, { type: "bool" }, { type: "bool" }] as const;
+const VERDICT_PARAMS_V3 = [...VERDICT_PARAMS, { type: "uint8" }, { type: "bool" }, { type: "bool" }, { type: "bytes32" }] as const;
 
 export type Verdict = "PASS" | "WAIT" | "FAIL";
 /** The rest of the tally (DJZS-VR-v1.0). Only a v3 attestation carries it. */
 export type AttestedTally = { unknownCount: number; bounded: boolean; thesisPresent: boolean };
-export type VerdictAttestation = { intentHash: Hex; verdict: Verdict; riskScore: number; flags: string[]; rulesetVersion: string; agent: Address; tally?: AttestedTally };
+export type VerdictAttestation = { intentHash: Hex; verdict: Verdict; riskScore: number; flags: string[]; rulesetVersion: string; agent: Address; tally?: AttestedTally;
+  /** v3 only: the operator's policy hash, 0x + 64 hex. Absent = ZERO32. Never scored. */
+  policyHash?: Hex };
 export type WorkerEnv = { DJZS_ATTESTER_KEY: string; BASE_RPC_URL?: string };
 
 function checkVerdictFields(v: VerdictAttestation): void {
@@ -63,13 +69,14 @@ export function encodeVerdictV3(v: VerdictAttestation): Hex {
   checkVerdictFields(v);
   if (!v.tally) throw new Error("v3 attestation needs the tally (unknownCount, bounded, thesisPresent)");
   if (!Number.isInteger(v.tally.unknownCount) || v.tally.unknownCount < 0 || v.tally.unknownCount > 255) throw new Error("unknownCount must be int 0-255");
+  if (v.policyHash !== undefined && !/^0x[0-9a-fA-F]{64}$/.test(v.policyHash)) throw new Error("policyHash must be 0x + 64 hex");
   return encodeAbiParameters(VERDICT_PARAMS_V3, [
-    v.intentHash, v.verdict, v.riskScore, v.flags, v.rulesetVersion, v.tally.unknownCount, v.tally.bounded, v.tally.thesisPresent,
+    v.intentHash, v.verdict, v.riskScore, v.flags, v.rulesetVersion, v.tally.unknownCount, v.tally.bounded, v.tally.thesisPresent, v.policyHash ?? ZERO32,
   ]);
 }
 export function decodeVerdictV3(data: Hex) {
-  const [intentHash, verdict, riskScore, flags, rulesetVersion, unknownCount, bounded, thesisPresent] = decodeAbiParameters(VERDICT_PARAMS_V3, data);
-  return { intentHash, verdict: verdict as Verdict, riskScore, flags: [...flags], rulesetVersion, tally: { unknownCount, bounded, thesisPresent } };
+  const [intentHash, verdict, riskScore, flags, rulesetVersion, unknownCount, bounded, thesisPresent, policyHash] = decodeAbiParameters(VERDICT_PARAMS_V3, data);
+  return { intentHash, verdict: verdict as Verdict, riskScore, flags: [...flags], rulesetVersion, tally: { unknownCount, bounded, thesisPresent }, policyHash };
 }
 /** v3 when a resolver is configured (and the tally is present), else v2. Exported for the tests. */
 export function encodeForSchema(v: VerdictAttestation, resolver?: string): { schema: Hex; data: Hex; version: 2 | 3 } {

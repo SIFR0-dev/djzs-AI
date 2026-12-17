@@ -278,7 +278,7 @@ No owner, no setters, no state. A new taxonomy version is a new contract.
 
 ## 6. DJZSVerdictResolver
 
-**Purpose**: EAS schema resolver for the DJZS verdict schema v3 (`bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent`, revocable = false). EAS accepts an attestation under the schema only when DJZSVerdictRule derives the stated verdict and risk score from the stated tally, whoever the attester is. `check(bytes)` is the same derivation as a free view.
+**Purpose**: EAS schema resolver for the DJZS verdict schema v3 (`bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash`, revocable = false; `policyHash` is the operator's policy hash, recorded and indexed in `VerdictChecked`, never read by the rule). EAS accepts an attestation under the schema only when DJZSVerdictRule derives the stated verdict and risk score from the stated tally, whoever the attester is. `check(bytes)` is the same derivation as a free view.
 
 **Deployed Address**: not yet deployed. Schema v3 UID = `keccak256(abi.encodePacked(schema, resolver, false))`, printed by `scripts/deploy-verdict-rule.cjs`.
 

@@ -9,7 +9,9 @@
  *   - the v2 payload is a prefix of the v3 payload's field list, decoded either way;
  *   - what the engine emits as its tally, once attested, is what the resolver derives the same
  *     verdict from (simulated here with the TypeScript rule, proven on chain in
- *     test/DJZSVerdictResolver.test.cjs).
+ *     test/DJZSVerdictResolver.test.cjs);
+ *   - policyHash, the reserved last field, defaults to ZERO32, round-trips, refuses a malformed
+ *     value, and never changes what the rule derives.
  *
  * Run: npx tsx test/attest-v3.test.mjs
  */
@@ -92,6 +94,23 @@ check(15, `engine tally attested under v3 derives the attested verdict on every 
 const lie = decodeVerdictV3(encodeVerdictV3({ ...withTally, verdict: "PASS" }))
 const derivedLie = verdictFromTally({ ruleset: lie.rulesetVersion, codes: lie.flags, unknown_count: 0, bounded: true, thesis_present: true })
 check(16, "a PASS attested over a FAIL tally is what the resolver refuses", derivedLie.verdict === "FAIL" && lie.verdict === "PASS")
+
+// 7. policyHash: reserved, recorded, never scored
+const ZERO = "0x" + "0".repeat(64)
+const POLICY = keccak256(new TextEncoder().encode("operator policy v1"))
+check(17, "v3 schema ends with the reserved policyHash field", EAS_SCHEMA_V3.endsWith(",bytes32 policyHash"))
+check(18, "no policy given: policyHash is ZERO32", decodeVerdictV3(encodeVerdictV3(withTally)).policyHash === ZERO)
+check(19, "a policy hash round-trips", decodeVerdictV3(encodeVerdictV3({ ...withTally, policyHash: POLICY })).policyHash === POLICY)
+threw = false
+try { encodeVerdictV3({ ...withTally, policyHash: "0x1234" }) } catch { threw = true }
+check(20, "a malformed policy hash is refused, never attested", threw)
+const dp = decodeVerdictV3(encodeVerdictV3({ ...withTally, policyHash: POLICY }))
+const withP = verdictFromTally({ ruleset: dp.rulesetVersion, codes: dp.flags, unknown_count: dp.tally.unknownCount, bounded: dp.tally.bounded, thesis_present: dp.tally.thesisPresent })
+const noP = decodeVerdictV3(encodeVerdictV3(withTally))
+const withoutP = verdictFromTally({ ruleset: noP.rulesetVersion, codes: noP.flags, unknown_count: noP.tally.unknownCount, bounded: noP.tally.bounded, thesis_present: noP.tally.thesisPresent })
+check(21, "the policy hash never changes the derived verdict or risk", withP.verdict === withoutP.verdict && withP.risk_score === withoutP.risk_score)
+const v2p = encodeForSchema({ ...withTally, policyHash: POLICY })
+check(22, "under v2 (no resolver) the policy hash is not attested and the payload is unchanged", v2p.version === 2 && v2p.data === encodeVerdict(base))
 
 console.log(`\n${pass} passed, ${failures.length} failed`)
 if (failures.length) { console.error("FAIL:\n  " + failures.join("\n  ")); process.exit(1) }
