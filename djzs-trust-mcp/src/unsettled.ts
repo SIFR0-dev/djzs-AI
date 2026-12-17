@@ -241,7 +241,7 @@ export async function explainUnsettled(args: ExplainArgs): Promise<UnsettledFiel
   return args.unknownFields.map((field): UnsettledField => {
     const why: UnsettledWhy = args.disagreements.includes(`${field}(evidence)`)
       ? "evidence"
-      : args.disagreements.includes(field)
+      : args.disagreements.includes(field) || args.disagreements.includes(`lane:${field}`)
         ? "split"
         : "silent"
     const states = { present: 0, absent: 0, unknown: 0 }

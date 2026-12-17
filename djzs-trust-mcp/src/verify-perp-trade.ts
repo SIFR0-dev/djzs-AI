@@ -7,10 +7,10 @@
  * Engine: the same deterministic engine, perp path (DJZS-LF-v1.3: X01, E01, I01, S01 live).
  */
 import {
-  extractAuditInputConsensus,
   EXTRACTION_CONTRACT_VERSION_LF,
   type ModelFn,
 } from "../../server/engine-v2/extraction-layer";
+import { extractConsensus, SCOPE_SPLIT_REASON, type PipelineOptions } from "./lanes";
 import { runDeterministicAudit } from "../../server/engine-v2/deterministic-engine";
 import { SCHEMA_VERSION, WEIGHTS_HASH, TAXONOMY_HASH } from "@shared/audit-schema";
 import { z } from "zod";
@@ -111,8 +111,9 @@ export async function runVerifyPerpTrade(
   intent: string,
   modelFn: ModelFn,
   bracket?: PerpBracket,
+  opts: PipelineOptions = {},
 ): Promise<VerifyPerpTradeResult> {
-  return (await runVerifyPerpTradeDetailed(intent, modelFn, bracket)).result;
+  return (await runVerifyPerpTradeDetailed(intent, modelFn, bracket, opts)).result;
 }
 
 /**
@@ -124,8 +125,25 @@ export async function runVerifyPerpTradeDetailed(
   intent: string,
   modelFn: ModelFn,
   bracket?: PerpBracket,
+  opts: PipelineOptions = {},
 ): Promise<{ result: VerifyPerpTradeResult; raw: string }> {
-  const r = await extractAuditInputConsensus(intent, modelFn, 3, "perp");
+  // opts = {} is extractAuditInputConsensus(intent, modelFn, 3, "perp"), the call made here before DJZS-LANES-v0.1.
+  const r = await extractConsensus(intent, modelFn, "perp", opts);
+
+  // DJZS-LANES-v0.1 enforce: the two lanes disagree on scope. Refused, never audited either way.
+  if (r.scopeSplit) {
+    return {
+      result: {
+        schema_version: "DJZS-ENGINE-V2",
+        tool: "verify_perp_trade",
+        in_scope: false,
+        reason: SCOPE_SPLIT_REASON,
+        verdict: null,
+        ...(r.lanes ? { lanes: r.lanes } : {}),
+      },
+      raw: r.raw,
+    };
+  }
 
   // PERP-ONLY SCOPE: a prediction-market thesis is refused, not reinterpreted.
   if (r.input.audit_context === "prediction_market") {
@@ -189,5 +207,7 @@ export async function runVerifyPerpTradeDetailed(
   if (action === "FAIL" && Array.isArray(result.flags) && result.flags.some((f: { code: string }) => f.code === "DJZS-S01")) {
     response.fail_reason = "Position stated with no articulated thesis. Mechanics can be checked; reasoning cannot. Add the reason for the direction and re-audit.";
   }
+  // DJZS-LANES-v0.1 enforce only: which lanes read the thesis and what they split on. Absent otherwise.
+  if (r.lanes) response.lanes = r.lanes;
   return { result: response, raw: r.raw };
 }

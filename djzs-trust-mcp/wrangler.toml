@@ -32,6 +32,14 @@ IRYS_NODE_URL = "https://uploader.irys.xyz"
 # verdicts under the resolver-checked schema; leave unset to keep attesting under schema v2.
 # VERDICT_RULE.md has the deploy order (rule, resolver, register schema, then this var).
 # EAS_RESOLVER_ADDRESS = "0x..."
+# DJZS-LANES-v0.1 (docs/concepts/extraction-lanes.md). Unset = off, byte-identical. Enforce only after the
+# pre-registered bar in harness/q2-lanes.ts holds on two live runs and legal.html names the second provider.
+# The key is a SECRET: `wrangler secret put SECOND_LANE_API_KEY`, never a [vars] entry.
+# EXTRACTION_LANES = "shadow"
+# SECOND_LANE_URL = "https://api.cerebras.ai/v1"
+# SECOND_LANE_MODEL = "<the provider's model id>"
+# Extraction cache (same text, same reading, until the TTL). Unset = no cache. legal.html changes with it.
+# EXTRACTION_CACHE_TTL_SECONDS = "86400"
 
 # Deploy guard. wrangler runs this before every `deploy` and `versions upload` (and sets
 # WRANGLER_COMMAND so it can stand down for `dev`). It refuses a dirty tree or a HEAD that is
