@@ -35,19 +35,24 @@ interface ISchemaResolver {
 /// attested facts contradict, whoever the attester is.
 /// @dev Schema v3, registered with this resolver and revocable = false:
 ///   bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,
-///   uint8 unknownCount,bool bounded,bool thesisPresent
-/// The first five fields are the v2 schema, unchanged; the last three are the rest of the tally.
+///   uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash
+/// The first five fields are the v2 schema, unchanged; the next three are the rest of the tally.
+/// policyHash is reserved for the operator's policy: a hash the operator computes over the policy its
+/// agent ran under (bytes32(0) when none was given). It is recorded and indexed in VerdictChecked, and
+/// NEVER read by the rule: it cannot change a verdict or a risk score. Reserved now because a schema is
+/// immutable once registered, and v3 is not registered yet.
 /// Nothing here trusts the attester: a mismatch returns false and EAS reverts the attestation; a
 /// tally the rule cannot read (unknown ruleset or code) reverts inside the rule and EAS bubbles it.
 contract DJZSVerdictResolver is ISchemaResolver {
     string public constant SCHEMA =
-        "bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent";
+        "bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash";
     bool public constant REVOCABLE = false;
 
     address public immutable eas;
     DJZSVerdictRule public immutable rule;
 
-    event VerdictChecked(bytes32 indexed uid, bytes32 indexed intentHash, string rulesetVersion, uint16 riskScore, uint8 verdictCode);
+    /// @dev policyHash is indexed so an operator can find every verdict checked under its policy.
+    event VerdictChecked(bytes32 indexed uid, bytes32 indexed intentHash, bytes32 indexed policyHash, string rulesetVersion, uint16 riskScore, uint8 verdictCode);
 
     error AccessDenied();
     error ZeroAddress();
@@ -88,8 +93,9 @@ contract DJZSVerdictResolver is ISchemaResolver {
             string memory rulesetVersion,
             uint8 unknownCount,
             bool bounded,
-            bool thesisPresent
-        ) = abi.decode(data, (bytes32, string, uint8, string[], string, uint8, bool, bool));
+            bool thesisPresent,
+            /* policyHash: recorded, never scored */
+        ) = abi.decode(data, (bytes32, string, uint8, string[], string, uint8, bool, bool, bytes32));
         DJZSVerdictRule.Tally memory t = DJZSVerdictRule.Tally({
             rulesetVersion: rulesetVersion,
             codes: flags,
@@ -134,11 +140,12 @@ contract DJZSVerdictResolver is ISchemaResolver {
     function _attest(Attestation calldata attestation) internal returns (bool) {
         (bool ok, uint16 riskScore, uint8 verdictCode, bytes32 intentHash) = check(attestation.data);
         if (!ok) return false;
-        emit VerdictChecked(attestation.uid, intentHash, _rulesetOf(attestation.data), riskScore, verdictCode);
+        (string memory rulesetVersion, bytes32 policyHash) = _recordOf(attestation.data);
+        emit VerdictChecked(attestation.uid, intentHash, policyHash, rulesetVersion, riskScore, verdictCode);
         return true;
     }
 
-    function _rulesetOf(bytes calldata data) internal pure returns (string memory rulesetVersion) {
-        (,,,, rulesetVersion,,,) = abi.decode(data, (bytes32, string, uint8, string[], string, uint8, bool, bool));
+    function _recordOf(bytes calldata data) internal pure returns (string memory rulesetVersion, bytes32 policyHash) {
+        (,,,, rulesetVersion,,,, policyHash) = abi.decode(data, (bytes32, string, uint8, string[], string, uint8, bool, bool, bytes32));
     }
 }
