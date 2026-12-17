@@ -1,0 +1,28 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "djzs.ai",
+  "description": "Deterministic pre-execution audit for agent trades. Send a prediction-market or perp thesis; get PASS, WAIT or FAIL with the defects found and a reproducible verdict_hash. A model extracts the facts, fixed code decides the verdict. Free check_thesis; paid audits 2.00 USDC via x402 on Base, with a receipt. Audit, not advice.",
+  "image": "https://djzs.ai/favicon-512.png",
+  "services": [
+    {
+      "name": "MCP",
+      "endpoint": "https://mcp.djzs.ai/mcp",
+      "version": "2025-11-25"
+    },
+    {
+      "name": "web",
+      "endpoint": "https://djzs.ai/"
+    }
+  ],
+  "x402Support": true,
+  "active": true,
+  "registrations": [
+    {
+      "agentId": 29515,
+      "agentRegistry": "eip155:8453:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432"
+    }
+  ],
+  "supportedTrust": [
+    "reputation"
+  ]
+}
