@@ -45,6 +45,7 @@ import { createFacilitatorConfig, createCdpAuthHeaders } from "@coinbase/x402"
 import { handleX402VerifyPmTrade, settlementUncertain, PAY_TO, PM_RESOURCE, PERP_RESOURCE, USDC_BASE, EXPECTED_ATOMIC_AMOUNT, type X402Env } from "./http-x402-bazaar.v2"
 import { createEngineAdapter } from "./engine-adapter"
 import { startSourceCheck, type SourcesBlock } from "./source-check"
+import { startSettlementCheck, type SettlementBlock } from "./settlement-check"
 import {
   handleTryExample, handleTryQuota, handleTryVerdict,
   TRY_ANON_DAILY_LIMIT, TRY_ANON_ID_RE, TRY_DAILY_LIMIT, TRY_GLOBAL_DAILY_LIMIT_DEFAULT, TRY_MAX_INTENT_BYTES, TRY_KINDS,
@@ -120,6 +121,8 @@ interface Env {
   ANTHROPIC_API_KEY?: string
   /** DJZS-SRC-v0.2 source check (Firecrawl). SECRET. Absent => cited sources report not_checked; audits unchanged. */
   FIRECRAWL_API_KEY?: string
+  /** DJZS-SET-v0.1 settlement check. Plain var; "off" switches venue reads off. Default on (public venue APIs, no key). */
+  SETTLEMENT_CHECK?: string
   /** EVM private key hex signing PoL DataItems. Absent => anchoring reports "disabled"; audits still run. */
   IRYS_UPLOAD_KEY?: string
   /** Irys upload node. Defaults to devnet (D3 ruling); mainnet cutover flips this var. */
@@ -344,6 +347,7 @@ const TRADE_AUDIT_OUTPUT = z.looseObject({
   mechanics: z.looseObject({}).optional().describe("verify_perp_trade only: non-scoring execution mechanics"),
   pol_certificate: z.looseObject({}).optional().describe("Anchoring status and Irys id of the Proof-of-Logic certificate"),
   trust_score: z.looseObject({}).optional().describe("On-chain trust-score write status, when agent_address was given"),
+  settlement_check: z.looseObject({}).optional().describe("DJZS-SET-v0.1, non-scoring, verify_pm_trade only: the settlement dates and figures the thesis states, compared with the venue's own rules for the Kalshi or Polymarket market it names (aligned, conflict, not_engaged, market_not_open, not_found, unreachable, no_market, not_checked), with the sha256 of the rules read"),
   sources: z.looseObject({}).optional().describe("DJZS-SRC-v0.2, non-scoring: for each URL the thesis cites, whether the source carries the claim (supported, figure_not_in_source, span_figure_mismatch, no_supporting_span, unreachable, not_checked), read from the page or, for Polymarket event and FRED series links, from the source data itself (route), with the sha256 of what was read and when (fetched_at)"),
 })
 
@@ -631,8 +635,9 @@ function buildServer(env: Env): McpServer {
       }
     }
     const modelFn = buildAnthropicModelFn(env.ANTHROPIC_API_KEY)
-    // DJZS-SRC-v0.2: started beside extraction; attached to the response only. Not scored.
+    // DJZS-SRC-v0.2 and DJZS-SET-v0.1: started beside extraction; attached to the response only. Not scored.
     const sourcesP: Promise<SourcesBlock> = startSourceCheck(env, intent)
+    const settlementP: Promise<SettlementBlock> = startSettlementCheck(env, intent)
     const result = await runVerifyPmTrade(intent, modelFn)
 
     // OUT-OF-SCOPE = NOT CHARGED. The agents/x402 middleware settles payment
@@ -710,7 +715,8 @@ function buildServer(env: Env): McpServer {
     let response: Record<string, unknown> = result
     if (pol_certificate) response = { ...response, pol_certificate }
     if (trust_score) response = { ...response, trust_score }
-    response = { ...response, sources: await sourcesP }
+    // The source and settlement checks LEAD the response: what the sources and the market's rules say comes first.
+    response = { sources: await sourcesP, settlement_check: await settlementP, ...response }
     return { content: [{ type: "text" as const, text: JSON.stringify(response, null, 2) }], structuredContent: response }
     })
   )
@@ -849,7 +855,8 @@ function buildServer(env: Env): McpServer {
     let response: Record<string, unknown> = result
     if (pol_certificate) response = { ...response, pol_certificate }
     if (trust_score) response = { ...response, trust_score }
-    response = { ...response, sources: await sourcesP }
+    // The source check LEADS the response (perp trades have no market rules to compare).
+    response = { sources: await sourcesP, ...response }
     return { content: [{ type: "text" as const, text: JSON.stringify(response, null, 2) }], structuredContent: response }
     })
   )
@@ -1581,6 +1588,7 @@ const PAID_ROUTE_RESPONSES = {
                   },
                 },
                 sources: { type: "object", description: "Source check (DJZS-SRC). Non-scoring: never part of the verdict, its hash or the attestation." },
+                settlement_check: { type: "object", description: "Settlement check (DJZS-SET), prediction-market route only: the thesis's settlement dates and figures against the venue's own rules. Non-scoring." },
                 eas_uid: { type: ["string", "null"], description: "EAS attestation on Base, payer as recipient. null when eas_error is set." },
                 eas_tx: { type: ["string", "null"] },
                 eas_schema: { type: "string" },
@@ -2183,7 +2191,7 @@ app.all("/x402/verify_perp_trade", async (c) => {
     EAS_RESOLVER_ADDRESS: env.EAS_RESOLVER_ADDRESS,
   }
   try {
-    return await handleX402VerifyPmTrade(c.req.raw, x402Env, createEngineAdapter(env, undefined, runVerifyPerpTrade as unknown as typeof runVerifyPmTrade), PERP_RESOURCE)
+    return await handleX402VerifyPmTrade(c.req.raw, x402Env, createEngineAdapter(env, undefined, runVerifyPerpTrade as unknown as typeof runVerifyPmTrade, { settlementCheck: false }), PERP_RESOURCE)
   } catch (e) {
     // handleX402VerifyPmTrade answers its own failures and owns what settled and what did not.
     // This is the last resort, so it claims nothing about the money.

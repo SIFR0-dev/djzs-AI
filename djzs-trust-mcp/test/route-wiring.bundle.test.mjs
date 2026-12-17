@@ -138,7 +138,10 @@ try {
   check("perp URL, a pm-shaped body: binds as perp_trade (its `market` is the market), a DIFFERENT key from the pm example under pm_trade", perpGetsPm.status === 200 && perpGetsPm.body.intent_hash !== PM_PINNED && /^0x[0-9a-f]{64}$/.test(perpGetsPm.body.intent_hash), `${perpGetsPm.status} ${perpGetsPm.body.intent_hash}`)
 
   // The attester has no funded key here, so the attestation (fail-open) tries the public Base RPCs and is refused (599): expected.
-  const allowed = new Set(["mainnet.base.org", "base-rpc.publicnode.com", "devnet.irys.xyz"])
+  const allowed = new Set(["mainnet.base.org", "base-rpc.publicnode.com", "devnet.irys.xyz",
+    // DJZS-SET-v0.1 reads the named market's rules from the venue's public API. Refused here, the block reports
+    // unreachable and the verdict is unchanged; any OTHER new host still fails this check.
+    "api.elections.kalshi.com", "gamma-api.polymarket.com"])
   const stray = [...blocked].filter((h) => !allowed.has(h))
   check("no outbound host beyond the public Base RPCs / devnet Irys was reached", stray.length === 0, stray.join(", "))
 } finally {

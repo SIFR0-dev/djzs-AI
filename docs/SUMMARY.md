@@ -16,6 +16,7 @@
 * [Verdicts](concepts/verdicts.md)
 * [Rulesets](concepts/rulesets.md)
 * [Extraction](concepts/extraction.md)
+* [Advisory checks: sources and market rules](concepts/advisory-checks.md)
 * [Receipts and certificates](concepts/receipts.md)
 * [Worked example: a perp trade, FAIL to PASS](examples/perp-worked-example.md)
 
