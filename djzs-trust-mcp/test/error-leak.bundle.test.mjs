@@ -441,7 +441,7 @@ try {
   console.log("17. the only outbound hosts the Worker was refused are the public fallback RPCs and devnet Irys")
   {
     const allowed = new Set(["mainnet.base.org", "base-rpc.publicnode.com", "devnet.irys.xyz",
-      // DJZS-SET-v0.1 reads the named market's rules from the venue's public API. Refused here, the block reports
+      // DJZS-SET-v0.2 reads the named market's rules from the venue's public API. Refused here, the block reports
       // unreachable and the verdict is unchanged; any OTHER new host still fails this check.
       "api.elections.kalshi.com", "gamma-api.polymarket.com"])
     const stray = [...blocked].filter((h) => !allowed.has(h))
