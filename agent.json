@@ -5,11 +5,14 @@
   "agentId": 29515,
   "erc8004": {
     "tokenId": 29515,
-    "contractAddress": "0x1d3ac535f6920ea3e56008086e4627b52a845a07",
+    "contractAddress": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+    "agentRegistry": "eip155:8453:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
     "chain": "base",
     "chainId": 8453,
     "ownerAddress": "0xc2eCfe214071C2B77f90111f222E4a4D25ac3A98",
-    "transferTxHash": "0x874517982e9923369142b2b5046251ac5469de92141c1f75f7273d7e3f589cc9"
+    "registrationTxHash": "0x99b9fcfc64af207771afde1851fa7e569e5161d5bb166dbd000b44743bd1ce23",
+    "transferTxHash": "0x874517982e9923369142b2b5046251ac5469de92141c1f75f7273d7e3f589cc9",
+    "registrationFile": "https://djzs.ai/.well-known/agent-registration.json"
   },
   "operator": {
     "walletAddress": "0xc2eCfe214071C2B77f90111f222E4a4D25ac3A98"

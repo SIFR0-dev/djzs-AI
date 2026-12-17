@@ -28,4 +28,5 @@
 ## Evidence
 
 * [What is measured](measured.md)
+* [Check our work yourself](verify-it-yourself.md)
 * [Disclosures and corrections](disclosures.md)

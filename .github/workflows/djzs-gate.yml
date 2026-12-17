@@ -99,6 +99,9 @@ jobs:
       - name: "Certificates: query_pol_certificates reads Irys by signer and lists only what a DJZS key signed; caller text never enters the query (offline)"
         run: npx tsx test/cert-query.test.mjs
         working-directory: djzs-trust-mcp
+      - name: "ERC-8004 registration file: the site copy, the Worker route and agent.json agree with agentId 29515 in the canonical registry (offline)"
+        run: npx tsx test/agent-registration.test.mjs
+        working-directory: djzs-trust-mcp
       - name: "Source check (DJZS-SRC-v0.2): typed routes, verbatim-passage gate, figure checks, fixed codes; verdict and verdict_hash unchanged by it (offline)"
         run: npx tsx test/source-check.test.ts
         working-directory: djzs-trust-mcp

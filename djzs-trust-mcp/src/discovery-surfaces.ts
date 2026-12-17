@@ -278,6 +278,37 @@ function wellKnownX402(): unknown {
 // DRAFT-UNVERIFIED against the current A2A schema; verify field names before
 // relying on it for A2A interop. Harmless as a discovery breadcrumb regardless.
 // ------------------------------------------------------------------
+// -------------------------------------------------------------------
+// /.well-known/agent-registration.json — ERC-8004 registration file
+// -------------------------------------------------------------------
+/**
+ * The on-chain identity, read from Base on 2026-12-17: agentId 29515 in the canonical ERC-8004 Identity
+ * Registry, owned by the DJZS owner wallet (registered via The Synthesis, tx 0x99b9fc...1ce23, then
+ * transferred, tx 0x874517...89cc9). Served here so the MCP endpoint's domain is verifiable (EIP-8004
+ * "Endpoint domain verification"), and byte-identical to site/.well-known/agent-registration.json, the
+ * file the on-chain agentURI is to point at (test/agent-registration.test.mjs keeps the two equal).
+ * Nothing here changes the on-chain record: setAgentURI is the owner's transaction, from the owner's wallet.
+ */
+export const ERC8004_AGENT_ID = 29515 as const;
+export const ERC8004_IDENTITY_REGISTRY = "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432" as const;
+export function agentRegistration(): Record<string, unknown> {
+  return {
+    type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+    name: "djzs.ai",
+    description:
+      `Deterministic pre-execution audit for agent trades. Send a prediction-market or perp thesis; get PASS, WAIT or FAIL with the defects found and a reproducible verdict_hash. A model extracts the facts, fixed code decides the verdict. Free check_thesis; paid audits ${PRICE_HUMAN} via x402 on Base, with a receipt. Audit, not advice.`,
+    image: `${APEX}/favicon-512.png`,
+    services: [
+      { name: "MCP", endpoint: `${HOST}/mcp`, version: "2025-11-25" },
+      { name: "web", endpoint: `${APEX}/` },
+    ],
+    x402Support: true,
+    active: true,
+    registrations: [{ agentId: ERC8004_AGENT_ID, agentRegistry: `eip155:8453:${ERC8004_IDENTITY_REGISTRY}` }],
+    supportedTrust: ["reputation"],
+  };
+}
+
 function agentCard(): unknown {
   return {
     name: SERVICE_NAME,
@@ -448,6 +479,9 @@ export function handleDiscoverySurfaces(request: Request): Response | null {
   }
   if (path === "/.well-known/agent-card.json" || path === "/.well-known/agent.json") {
     return json(agentCard());
+  }
+  if (path === "/.well-known/agent-registration.json") {
+    return json(agentRegistration());
   }
   // /index.html is unclaimed and is itself an explicit request for html, so it
   // serves the landing outright — no header games needed to see the page, and
