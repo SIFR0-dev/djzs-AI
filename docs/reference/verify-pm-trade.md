@@ -18,6 +18,8 @@ The same check is available over HTTP as `POST /x402/verify_pm_trade` ([Paid che
 
 | Field                 | Notes                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `sources`             | First on the wire. Advisory, never scored: what each cited source says ([Advisory checks](../concepts/advisory-checks.md)). |
+| `settlement_check`    | Second on the wire. Advisory, never scored: the thesis's settlement dates and figures against the venue's own rules ([Advisory checks](../concepts/advisory-checks.md)). |
 | `schema_version`      | `"DJZS-ENGINE-V2"`                                                                                                  |
 | `tool`, `in_scope`    | `"verify_pm_trade"`, `true`                                                                                         |
 | `taxonomy`            | `pm` (`DJZS-PM-v1.0`), `perp`, their weight and taxonomy hashes, `extraction` (`DJZS-X-v1.1`)                       |
