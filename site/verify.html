@@ -181,7 +181,7 @@ const DJZS_SCHEMA="0x5ef67e2b8c617635431401d2872b2a6f79eeba54a8e19fd5ecd45aceda2
 // resolver's address, lower case; empty until the deploy in VERDICT_RULE.md lands, and every v3 check
 // below stays dormant until then. Its UID is keccak256(encodePacked(schema, resolver, false)).
 const DJZS_RESOLVER="";
-const SCHEMA_V3_TEXT="bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent";
+const SCHEMA_V3_TEXT="bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash";
 const DJZS_SCHEMA_V3=DJZS_RESOLVER?keccak256(encodePacked(["string","address","bool"],[SCHEMA_V3_TEXT,DJZS_RESOLVER,false])).toLowerCase():null;
 const RPCS=["https://base.llamarpc.com","https://base-rpc.publicnode.com","https://mainnet.base.org","https://1rpc.io/base"];
 // Irys provenance. The tags on an item are strings anyone can write; the SIGNER
@@ -206,7 +206,7 @@ const TYPES={DJZSIntent:[{name:"action",type:"string"},{name:"venue",type:"strin
 const ZERO32="0x"+"00".repeat(32);
 const EAS_ABI=parseAbi(["function getAttestation(bytes32 uid) view returns ((bytes32 uid,bytes32 schema,uint64 time,uint64 expirationTime,uint64 revocationTime,bytes32 refUID,address recipient,address attester,bool revocable,bytes data))"]);
 const FIELDS=[{type:"bytes32"},{type:"string"},{type:"uint8"},{type:"string[]"},{type:"string"}];
-const FIELDS_V3=[...FIELDS,{type:"uint8"},{type:"bool"},{type:"bool"}];
+const FIELDS_V3=[...FIELDS,{type:"uint8"},{type:"bool"},{type:"bool"},{type:"bytes32"}];
 const RESOLVER_ABI=parseAbi(["function check(bytes data) view returns (bool ok, uint16 riskScore, uint8 verdictCode, bytes32 intentHash)"]);
 const VERDICT_OF_CODE={1:"PASS",2:"WAIT",3:"FAIL"};
 
@@ -333,7 +333,7 @@ async function runChecks(C){
   else try{const {a,node}=attRead;
       if(!a||norm(a.uid)!==norm(r.eas_uid)||/^0x0+$/.test(a.uid))C.push({r:"fail",tok:"FAIL",name:"The public record",chip:"NOT FOUND",body:"No attestation exists at this UID.",ev:r.eas_uid});
       else{const isV3=!!DJZS_SCHEMA_V3&&norm(a.schema)===DJZS_SCHEMA_V3;
-        const [ih,verdict,risk,flags,ruleset,unknownCount,bounded,thesisPresent]=decodeAbiParameters(isV3?FIELDS_V3:FIELDS,a.data);
+        const [ih,verdict,risk,flags,ruleset,unknownCount,bounded,thesisPresent,policyHash]=decodeAbiParameters(isV3?FIELDS_V3:FIELDS,a.data);
         const schemaOK=norm(a.schema)===DJZS_SCHEMA||isV3,attesterOK=norm(a.attester)===DJZS_ATTESTER,revoked=a.revocationTime!==0n;
         const bindMatch=recomputed?norm(ih)===norm(recomputed):recomputeThrew?false:norm(ih)===norm(r.intent_hash);
         const verdictOK=verdict===r.verdict&&Number(risk)===Number(r.risk_score)&&JSON.stringify([...flags].sort())===JSON.stringify([...(r.flags||[])].sort());
@@ -344,7 +344,7 @@ async function runChecks(C){
         const why=[!schemaOK&&"schema is not the DJZS schema",!attesterOK&&"attester is not the DJZS attester",revoked&&"attestation revoked",!bindMatch&&!recomputeThrew&&"attested intentHash != recomputed binding key",!verdictOK&&"attested verdict/risk/flags != receipt"].filter(Boolean);
         C.push({r:attOK?"pass":unbound?"wait":"fail",tok:attOK?"OK":unbound?"WAIT":"FAIL",name:"The public record",chip:attOK?"PROVEN":unbound?"UNBOUND":"CONTRADICTED",
           body:attOK?"EAS holds an attestation from the DJZS attester, under the DJZS schema, onto the paying agent, binding this exact intent hash to this exact verdict. Read from the chain, not from DJZS.":unbound?"An attestation exists at this UID, but the receipt's intent could not be hashed, so nothing ties the attested intentHash to this intent. Unproven, not confirmed.":"The on-chain attestation contradicts the receipt: "+why.join("; ")+".",
-          ev:`uid        ${a.uid}\nschema     ${a.schema}${schemaOK?(isV3?"  == DJZS v3 (resolver-checked)":"  == DJZS v2"):"  MISMATCH"}\nattester   ${a.attester}${attesterOK?"  == DJZS":"  MISMATCH"}\nrecipient  ${a.recipient}\ntime       ${new Date(Number(a.time)*1000).toISOString()}\nfields     ${verdict} · ${risk} · [${flags.join(",")}] · ${ruleset}${isV3?`\ntally      unknown ${unknownCount} · bounded ${bounded} · thesis ${thesisPresent}`:""}\nintentHash ${ih}${bindMatch?"  == binding key":"  MISMATCH"}\nnode       ${node}`,
+          ev:`uid        ${a.uid}\nschema     ${a.schema}${schemaOK?(isV3?"  == DJZS v3 (resolver-checked)":"  == DJZS v2"):"  MISMATCH"}\nattester   ${a.attester}${attesterOK?"  == DJZS":"  MISMATCH"}\nrecipient  ${a.recipient}\ntime       ${new Date(Number(a.time)*1000).toISOString()}\nfields     ${verdict} · ${risk} · [${flags.join(",")}] · ${ruleset}${isV3?`\ntally      unknown ${unknownCount} · bounded ${bounded} · thesis ${thesisPresent}\npolicy     ${/^0x0+$/.test(policyHash)?"none given":policyHash}  (recorded, not scored)`:""}\nintentHash ${ih}${bindMatch?"  == binding key":"  MISMATCH"}\nnode       ${node}`,
           link:lnk("view on EASScan","https://base.easscan.org/attestation/view/",r.eas_uid)});
         // 3b: the rule on chain. A v3 attestation could only land because DJZSVerdictResolver derived this
         // verdict from this tally; ask the resolver again, from here, so the derivation is read, not trusted.

@@ -631,6 +631,37 @@ function unsettledRow(u, verdict, detail){
   return `${head}<p class="claim-body">${why}${d.fix ? `<span class="fix"><b>FIX //</b>${esc(d.fix)}</span>` : ""}</p></div>`;
 }
 
+// ── the two advisory checks the answer leads with: the market's own rules (DJZS-SET) and the cited sources (DJZS-SRC).
+// Fixed text keyed by status. The only other words are the venue's rule and the comparisons the worker computed, escaped.
+// Neither check is scored: the chip says so, and the verdict above is the engine's alone.
+function adviceRow(r, tok, name, body, fix){
+  return `<div class="claim" data-r="${r}"><span class="tok">${tok}</span><p class="claim-name">${esc(name)}<span class="chip">advisory</span></p><p class="claim-body">${body}${fix ? `<span class="fix"><b>FIX //</b>${esc(fix)}</span>` : ""}</p></div>`;
+}
+function checkRows(b){
+  const out = [];
+  const s = b && b.settlement_check;
+  if (s && typeof s === "object") {
+    const id = esc((s.market && s.market.id) || "the market");
+    const cmp = Array.isArray(s.comparisons) ? s.comparisons : [];
+    const said = (list) => list.map((c) => `<span class="said"><q>${esc(c.thesis)}</q><span class="who">${esc(c.venue)}</span></span>`).join("");
+    if (s.status === "conflict") out.push(adviceRow("fail", "!!", "Market rules: your terms differ", `What the thesis states about settlement does not match the rules for ${id}.${said(cmp.filter((c) => c && c.result === "conflict"))}`, "Argue the market's own terms: the date it settles, the figure it pays on, and what would prove you wrong before then."));
+    else if (s.status === "aligned") out.push(adviceRow("pass", "OK", "Market rules: your terms match", `The settlement dates and figures in the thesis match the rules for ${id}.`));
+    else if (s.status === "not_engaged") out.push(adviceRow("idle", "?", "Market rules: nothing to compare", `The rules for ${id} say: <q>${esc(s.rule_excerpt || "")}</q> The thesis states no settlement date or figure to compare with them.`, "State the date the market settles and the figure it pays on."));
+    else if (s.status === "market_not_open") out.push(adviceRow("wait", "!", "Market rules: market not open", `The venue lists ${id} as ${esc((s.market && s.market.state) || "closed")}.`));
+    else if (s.status === "not_found") out.push(adviceRow("wait", "!", "Market rules: no such market", "The venue has no market with the id in the thesis.", "Copy the market id or link from the venue."));
+  }
+  const src = b && b.sources;
+  for (const c of (src && Array.isArray(src.checks) ? src.checks : [])) {
+    const where = esc(c.url || "");
+    const miss = Array.isArray(c.figures_missing) && c.figures_missing.length ? ` Not there: ${esc(c.figures_missing.join(", "))}.` : "";
+    if (c.status === "supported") out.push(adviceRow("pass", "OK", "Source: says it", `${where} carries the claim.${c.span ? ` <q>${esc(c.span)}</q>` : ""}`));
+    else if (c.status === "figure_not_in_source" || c.status === "span_figure_mismatch") out.push(adviceRow("fail", "!!", "Source: does not say it", `${where} was read, and the figure in the claim is not what it says.${miss}`, "Cite the page that states your figure, or change the figure to what the source says."));
+    else if (c.status === "no_supporting_span") out.push(adviceRow("idle", "?", "Source: claim not located", `${where} was read, but no passage stating the claim was found.`));
+    else if (c.status === "unreachable") out.push(adviceRow("wait", "!", "Source: could not be read", `${where} could not be read when the check ran.`));
+  }
+  return out.join("");
+}
+
 // ── what changed since the last check of the same kind. Computed from the two responses, never written by a model.
 const RANK = { FAIL: 0, WAIT: 1, PASS: 2 };
 function reasonKeys(b){
@@ -709,9 +740,11 @@ function renderVerdict(b, prev, ex){
   $("vnote").innerHTML = note;
   renderChange(prev, { ...b, kind });
   const detail = Array.isArray(b.unsettled) ? Object.fromEntries(b.unsettled.filter((x) => x && typeof x.field === "string").map((x) => [x.field, x])) : {};
-  const rows = flags.map(flagRow).join("") + unknown.map((u) => unsettledRow(u, b.verdict, detail[u])).join("");
-  $("ledger").innerHTML = rows || (st === "pass" ? `<div class="claim" data-r="pass"><span class="tok">OK</span><p class="claim-name">No defects<span class="chip">0 flags</span></p><p class="claim-body">Every scored part of the thesis was there and no failure pattern matched.</p></div>` : "");
-  $("ledger").hidden = !rows && st !== "pass";
+  const defects = flags.map(flagRow).join("") + unknown.map((u) => unsettledRow(u, b.verdict, detail[u])).join("");
+  // The rules and source checks lead the ledger: what the market and the sources say comes before the reasons.
+  const rows = (st === "refused" ? "" : checkRows(b)) + (defects || (st === "pass" ? `<div class="claim" data-r="pass"><span class="tok">OK</span><p class="claim-name">No defects<span class="chip">0 flags</span></p><p class="claim-body">Every scored part of the thesis was there and no failure pattern matched.</p></div>` : ""));
+  $("ledger").innerHTML = rows;
+  $("ledger").hidden = !rows;
   $("again").hidden = !!ex || st === "pass" || st === "refused";
   $("keys").innerHTML = st === "refused" ? "" : `<span>codes</span><b>${esc((b.flags ?? []).join(", ") || "none")}</b><span>ruleset</span><b>${esc(b.ruleset ?? "")}</b><span>intent_sha256</span><b>${esc(b.intent_sha256 ?? "")}</b><span>intent_hash</span><b>${esc(b.intent_hash ?? "n/a (free-text intent)")}</b><span>verdict_hash</span><b>${esc(b.verdict_hash ?? "")}</b><span>attested</span><b>no. Free verdicts are not written anywhere.</b>`;
   // A sample thesis is not something to buy a receipt for. The offer comes back with the person's own check.

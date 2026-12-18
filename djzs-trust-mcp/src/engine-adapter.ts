@@ -26,6 +26,8 @@ import { sha256Hex } from "../../server/engine-v2/hash"
 import type { EngineAdapter, ScopeResult, VerdictResult } from "./http-x402-bazaar.v2"
 import type { VerdictTally } from "../../server/engine-v2/verdict-rule"
 import { startSourceCheck, type SourcesBlock } from "./source-check"
+import { startSettlementCheck, type SettlementBlock } from "./settlement-check"
+import { pipelineOptions, type LanesEnv, type PipelineOptions } from "./lanes"
 
 /** Structural check on the engine's tally, so a malformed one is dropped rather than attested. */
 function isTally(t: unknown): t is VerdictTally {
@@ -36,10 +38,18 @@ function isTally(t: unknown): t is VerdictTally {
 }
 
 /** Only the binding this adapter reads. Request-scoped, never module-scope. */
-export interface EngineAdapterEnv {
+export interface EngineAdapterEnv extends LanesEnv {
   ANTHROPIC_API_KEY?: string
   /** DJZS-SRC-v0.2 source check. Absent => every cited source reports not_checked; the audit is unchanged. */
   FIRECRAWL_API_KEY?: string
+  /** DJZS-SET-v0.2 settlement check. Plain var; "off" switches venue reads off (status not_checked). Default on. */
+  SETTLEMENT_CHECK?: string
+}
+
+/** Which advisory checks ride beside this adapter's verdicts. The perp route has no market rules to compare. */
+export interface EngineAdapterOptions {
+  /** DJZS-SET-v0.2. Default true. */
+  settlementCheck?: boolean
 }
 
 /** Shape of an engine flag as the deterministic engine returns it. */
@@ -106,7 +116,8 @@ export function createEngineAdapter(
   env: EngineAdapterEnv,
   modelFn?: ModelFn,
   /** Which pipeline audits the intent. Default: the PM pipeline (unchanged behavior). */
-  runner: (text: string, model: ModelFn) => Promise<VerifyPmTradeResult> = runVerifyPmTrade,
+  runner: (text: string, model: ModelFn, opts?: PipelineOptions) => Promise<VerifyPmTradeResult> = runVerifyPmTrade,
+  options: EngineAdapterOptions = {},
 ): EngineAdapter {
   /** intent_sha256 -> in-flight/settled pipeline run. One entry per request in practice. */
   const runs = new Map<string, Promise<VerifyPmTradeResult>>()
@@ -121,11 +132,16 @@ export function createEngineAdapter(
       return Promise.reject(new Error("EXTRACTION_UNAVAILABLE: ANTHROPIC_API_KEY not configured"))
     }
     const text = renderIntentText(intent)
-    // DJZS-SRC-v0.2 runs beside extraction, not after it, and is attached only to an in-scope result.
-    // It is NOT SCORED: it never reaches the engine, verdict_hash, the attestation or the certificate.
+    // DJZS-SRC-v0.2 and DJZS-SET-v0.2 run beside extraction, not after it, and are attached only to an in-scope
+    // result. Neither is SCORED: they never reach the engine, verdict_hash, the attestation or the certificate.
+    // They LEAD the result: a reader sees what the sources and the market's rules say before the verdict.
     const sources = startSourceCheck(env, text)
-    const p = runner(text, model).then(async (r) =>
-      r.in_scope === true ? ({ ...r, sources: await sources } as VerifyPmTradeResult) : r)
+    const settlement: Promise<SettlementBlock> | null = options.settlementCheck === false ? null : startSettlementCheck(env, text)
+    // DJZS-LANES-v0.1 and the extraction cache, from env. Unset: {} and the pipeline is exactly as before.
+    const p = runner(text, model, pipelineOptions(env)).then(async (r) =>
+      r.in_scope === true
+        ? ({ sources: await sources, ...(settlement ? { settlement_check: await settlement } : {}), ...r } as VerifyPmTradeResult)
+        : r)
     runs.set(key, p)
     return p
   }
@@ -153,7 +169,12 @@ export function createEngineAdapter(
       if (verdict !== "PASS" && verdict !== "WAIT" && verdict !== "FAIL") {
         throw new Error(`ENGINE_CONTRACT_VIOLATION: unexpected verdict ${JSON.stringify(verdict)}`)
       }
+      const sources = (result as { sources?: SourcesBlock }).sources
+      const settlement_check = (result as { settlement_check?: SettlementBlock }).settlement_check
       return {
+        // DJZS-SRC-v0.2 and DJZS-SET-v0.2, non-scoring: first on the wire, never inside the verdict.
+        ...(sources ? { sources } : {}),
+        ...(settlement_check ? { settlement_check } : {}),
         verdict,
         risk_score: typeof result.risk_score === "number" ? result.risk_score : 0,
         flags: flagStrings(result),
@@ -161,8 +182,6 @@ export function createEngineAdapter(
         intent_sha256: intentSha256(intent),
         // DJZS-VR-v1.0: what the verdict was derived from, for the v3 attestation and its resolver.
         ...(isTally((result as { tally?: unknown }).tally) ? { tally: (result as { tally: VerdictTally }).tally } : {}),
-        // DJZS-SRC-v0.2, non-scoring: rides beside the verdict on the wire, never inside it.
-        ...((result as { sources?: SourcesBlock }).sources ? { sources: (result as { sources: SourcesBlock }).sources } : {}),
       }
     },
   }

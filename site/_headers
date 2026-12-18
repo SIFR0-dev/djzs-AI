@@ -33,5 +33,8 @@
   Content-Type: application/ai-catalog+json
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=3600
+/.well-known/agent-registration.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600
 /llms.txt
   Access-Control-Allow-Origin: *

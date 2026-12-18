@@ -39,6 +39,9 @@ import { base } from "viem/chains"
 import type { ModelFn } from "../../server/engine-v2/extraction-layer"
 import { buildAnthropicModelFn, runVerifyPmTradeDetailed, type VerifyPmTradeResult } from "./verify-pm-trade"
 import { runVerifyPerpTradeDetailed } from "./verify-perp-trade"
+import { pipelineOptions, type LanesEnv } from "./lanes"
+import { startSourceCheck, type SourcesBlock } from "./source-check"
+import { startSettlementCheck, type SettlementBlock } from "./settlement-check"
 import { explainUnsettled, type UnsettledField } from "./unsettled"
 import { intentSha256, renderIntentText } from "./engine-adapter"
 import { intentHash, toDJZSIntent, type PmIntentLike, type PerpIntentLike } from "./djzs-intent"
@@ -102,7 +105,7 @@ export interface QuotaDB {
   }
 }
 
-export interface TryEnv {
+export interface TryEnv extends LanesEnv {
   ANTHROPIC_API_KEY?: string
   BASE_RPC_URL?: string
   TELEMETRY?: QuotaDB
@@ -110,6 +113,10 @@ export interface TryEnv {
   TRY_GLOBAL_DAILY_LIMIT?: string
   /** Plain var. Free verdicts per UTC day through the MCP check_thesis tool, all callers together. Default TRY_MCP_DAILY_LIMIT_DEFAULT. */
   TRY_MCP_DAILY_LIMIT?: string
+  /** DJZS-SRC-v0.2. SECRET. Absent => cited sources report not_checked. The free verdict leads with the same check the paid one does. */
+  FIRECRAWL_API_KEY?: string
+  /** DJZS-SET-v0.2. Plain var; "off" switches venue reads off. Default on. */
+  SETTLEMENT_CHECK?: string
 }
 
 const CORS: Record<string, string> = {
@@ -350,8 +357,14 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
   const quota = { day, limit: keyLimit, used, remaining: Math.max(0, keyLimit - used), resets_at: nextUtcMidnight() }
 
   // 4. the same pipeline the paid route runs, once
-  const runner: Runner = kind === "perp" ? (t, m) => runVerifyPerpTradeDetailed(t, m) : runVerifyPmTradeDetailed
+  // DJZS-LANES-v0.1: the free verdict runs the same lanes the paid one does. Unset: {} and nothing changes.
+  const opts = pipelineOptions(env)
+  const runner: Runner = kind === "perp" ? (t, m) => runVerifyPerpTradeDetailed(t, m, undefined, opts) : (t, m) => runVerifyPmTradeDetailed(t, m, opts)
   const text = renderIntentText(intent)
+  // The same advisory checks the paid route runs, started beside extraction. Neither is scored, neither can fail the
+  // verdict, and both lead the answer. The settlement check reads market rules, so it runs for prediction markets only.
+  const sourcesP: Promise<SourcesBlock> = startSourceCheck(env, text)
+  const settlementP: Promise<SettlementBlock> | null = kind === "pm" ? startSettlementCheck(env, text) : null
   let result: VerifyPmTradeResult
   let raw: string
   try {
@@ -409,10 +422,15 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
       unsettled = undefined
     }
   }
+  const sources = await sourcesP
+  const settlement_check = settlementP ? await settlementP : undefined
   return json(
     {
       ok: true,
       kind,
+      // Advisory, non-scoring, and first: what the cited sources and the market's own rules say, before the verdict.
+      sources,
+      ...(settlement_check ? { settlement_check } : {}),
       verdict,
       risk_score: typeof result.risk_score === "number" ? result.risk_score : 0,
       flags,
