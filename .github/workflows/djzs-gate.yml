@@ -102,6 +102,9 @@ jobs:
       - name: "ERC-8004 registration file: the site copy, the Worker route and agent.json agree with agentId 29515 in the canonical registry (offline)"
         run: npx tsx test/agent-registration.test.mjs
         working-directory: djzs-trust-mcp
+      - name: "x402 manifest: one copy on the gate (.json and bare paths, same bytes), schemas match the 402 challenge, robots.txt open, the apex file gone and 308'd (offline)"
+        run: npx tsx test/x402-manifest.test.mjs
+        working-directory: djzs-trust-mcp
       - name: "Source check (DJZS-SRC-v0.2): typed routes, verbatim-passage gate, figure checks, fixed codes; verdict and verdict_hash unchanged by it (offline)"
         run: npx tsx test/source-check.test.ts
         working-directory: djzs-trust-mcp

@@ -980,8 +980,10 @@ function recordSurfaceFetch(c: Context<{ Bindings: Env }>, path: string, branch:
  * WHAT IT OWNS. handleDiscoverySurfaces answers, and returns null for everything
  * else — a null falls through to next() untouched, so no existing route can be
  * shadowed:
- *   /llms.txt, /.well-known/x402.json, /.well-known/agent-card.json
- *     (plus the /.well-known/agent.json alias)  -> always answered here
+ *   /llms.txt, /robots.txt, /.well-known/x402.json (plus the bare
+ *     /.well-known/x402), /.well-known/agent-card.json (plus the
+ *     /.well-known/agent.json alias), /.well-known/agent-registration.json
+ *                                               -> always answered here
  *   /index.html                                 -> always answered here (the OG
  *     landing; the path is unclaimed, and it is itself an explicit html request)
  *   "/"                                         -> CONTENT-NEGOTIATED. The landing

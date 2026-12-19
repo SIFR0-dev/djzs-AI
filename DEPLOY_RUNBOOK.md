@@ -131,9 +131,9 @@ Absent after settlement (allow an indexing lag, re-probe at 24h) — you now hol
 
 ## STEP 8 — Secondaries, same push
 
-Manifest: fill `[[SET_ON_PUBLISH]]` in `x402.json`, place at `site/.well-known/x402.json`, grep-gate (`grep -c '\[\[SET_' x402.json` must print 0), deploy with djzs-site, then probe:
+Manifest: RETIRED 2026-12-19. There is one x402 manifest, built by the gate from its route constants and served at `https://mcp.djzs.ai/.well-known/x402.json` (same document at `/.well-known/x402`). `site/.well-known/x402.json` is deleted; `site/_redirects` sends both djzs.ai paths there with a 308. Never put a manifest file back in `site/`: a hand-kept copy is how the two drifted. Probe:
 
-    curl -s https://djzs.ai/.well-known/x402.json | jq '.resources[0].accepts[0].payTo'
+    curl -sL https://djzs.ai/.well-known/x402.json | jq '.resources[0].accepts[0].payTo'
 
 x402scan: wallet-signature listing signed by the treasury key — the strongest ownership proof available, on-brand for a receipts operation. Follow their live flow at listing time.
 
@@ -187,7 +187,8 @@ Probe E3 below carries the extra step needed to close the remaining half.
 | Path | Content-type | What it carries |
 |---|---|---|
 | `/llms.txt` | `text/plain; charset=utf-8` | llmstxt.org-convention prose: what the gate does, the paid endpoint, price/network/asset/payTo, the money-behaviour contract, the 2026-08-20 production receipt. |
-| `/.well-known/x402.json` | `application/json; charset=utf-8` | Host-local manifest mirror: resource, accepts[], full input bodySchema, output example. `maxAmountRequired` is emitted alongside `amount` because legacy catalogs read the older name. |
+| `/.well-known/x402.json` (same document at `/.well-known/x402`) | `application/json; charset=utf-8` | The only x402 manifest (djzs.ai's two paths 308 here since 2026-12-19): resource, accepts[], full input bodySchema, output example. `maxAmountRequired` is emitted alongside `amount` because legacy catalogs read the older name. |
+| `/robots.txt` | `text/plain; charset=utf-8` | Allow all, on purpose: the paid routes answer GET with their 402 offer so indexers can read them, and `/mcp` is what registries probe. Added 2026-12-19. |
 | `/.well-known/agent-card.json` (alias `/.well-known/agent.json`) | `application/json; charset=utf-8` | A2A-style capability descriptor. DRAFT-UNVERIFIED against the current A2A schema — verify field names before relying on it for interop; harmless as a breadcrumb regardless. |
 | `/` (negotiated) and `/index.html` | `text/html; charset=utf-8` | OpenGraph landing: title, description, og:* and twitter:* tags, canonical. Served at `/` **only** to callers announcing `text/html`; every other caller still gets the pre-existing status JSON. `/index.html` serves it unconditionally. |
 
