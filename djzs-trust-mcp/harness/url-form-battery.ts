@@ -174,7 +174,7 @@ async function main() {
   const form = rows.filter((r) => r.arm === "form")
   console.log(`\n${form.filter((r) => r.met).length}/${form.length} form cases met their proposed expectations${STUB ? " (STUB: plumbing only, the verdicts mean nothing)" : ""}.`)
   const leak = rows.filter((r) => r.arm === "title" && !r.codes.includes("DJZS-M01")).map((r) => r.id)
-  if (!STUB) console.log(leak.length ? `TITLE ARM: M01 went quiet with the venue's question in the lead for ${leak.join(", ")}. Venue text engages the terms; keep it out of the thesis.` : "TITLE ARM: M01 still fired with the venue's question in the lead.")
+  if (!STUB && rows.some((r) => r.arm === "title")) console.log(leak.length ? `TITLE ARM: M01 went quiet with the venue's question in the lead for ${leak.join(", ")}. Venue text engages the terms; keep it out of the thesis.` : "TITLE ARM: M01 still fired with the venue's question in the lead.")
   mkdirSync(new URL("../../tests/out/", import.meta.url), { recursive: true })
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
   const file = new URL(`../../tests/out/url-form-${STUB ? "stub-" : ""}${stamp}.json`, import.meta.url)
