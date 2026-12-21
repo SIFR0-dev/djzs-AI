@@ -15,7 +15,7 @@
  */
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { candidates, lookupMarket, handleTryMarket, fromKalshiMarket, kalshiWeekAgo, cents, TRY_MARKET_TTL_SECONDS } from "../src/try-market-lookup.ts"
+import { candidates, lookupMarket, handleTryMarket, fromKalshiMarket, fromKalshiEvent, kalshiWeekAgo, cents, fullText, venueOfUrl, TRY_MARKET_TTL_SECONDS, RULES_FULL_MAX, EVENT_CONTRACTS_MAX } from "../src/try-market-lookup.ts"
 
 let pass = 0
 const failures = []
@@ -109,6 +109,72 @@ res = await handleTryMarket(new Request("https://mcp.djzs.ai/try/market?id=" + e
 check(24, "text with no id shape makes no network call", v.calls.length === 0 && (await res.json()).found === false)
 check(25, "a missing id is 400", (await handleTryMarket(new Request("https://mcp.djzs.ai/try/market"), { get: v.get, cache: null })).status === 400)
 check(26, "POST is 405, OPTIONS is 204", (await handleTryMarket(new Request("https://mcp.djzs.ai/try/market?id=A", { method: "POST" }), { cache: null })).status === 405 && (await handleTryMarket(new Request("https://mcp.djzs.ai/try/market", { method: "OPTIONS" }), { cache: null })).status === 204)
+
+// ── the front door (2026-12-21): links from three venues, the event's contracts, the full rules ──
+// Records below are SYNTHETIC, shaped like the venues' public answers (Kalshi v2, Polymarket gamma, Hyperliquid info).
+// They are not captures; the captured file above is untouched.
+const HL = [
+  { universe: [{ name: "BTC", szDecimals: 5, maxLeverage: 40 }, { name: "kPEPE", szDecimals: 0, maxLeverage: 10 }, { name: "OLD", maxLeverage: 3, isDelisted: true }] },
+  [
+    { markPx: "97000.0", oraclePx: "96980.0", prevDayPx: "95000.0", funding: "0.0000125", openInterest: "30000.5", dayNtlVlm: "2500000000.7" },
+    { markPx: "0.0201", oraclePx: "0.0200", prevDayPx: "0.0210", funding: "-0.00002", openInterest: "100000000", dayNtlVlm: "9000000" },
+    { markPx: "1.0", prevDayPx: "1.0" },
+  ],
+]
+const KX_EVENT = {
+  event: { event_ticker: "KXFEDDECISION-27JAN", title: "Fed decision in Jan 2027?" },
+  markets: [
+    { ticker: "KXFEDDECISION-27JAN-C25", title: "Will the Federal Reserve Cut rates by 25bps at their January 2027 meeting?", yes_sub_title: "Cut 25bps", status: "active", close_time: "2027-01-27T18:59:00Z", yes_bid_dollars: "0.1100", yes_ask_dollars: "0.1200", last_price_dollars: "0.1100", rules_primary: "If the Federal Reserve does a Cut of 25bps on January 27, 2027, then the market resolves to Yes." },
+    { ticker: "KXFEDDECISION-27JAN-OLD", title: "An old contract", yes_sub_title: "Old", status: "finalized", result: "no", close_time: "2026-12-01T18:59:00Z" },
+    { ticker: "KXFEDDECISION-27JAN-H0", title: "Will the Federal Reserve Hike rates by 0bps at their January 2027 meeting?", yes_sub_title: "Hold", status: "active", close_time: "2027-01-27T18:59:00Z", yes_bid_dollars: "0.8700", yes_ask_dollars: "0.8800", last_price_dollars: "0.8800", rules_primary: "If the Federal Reserve does a Hike of 0bps on January 27, 2027, then the market resolves to Yes.", rules_secondary: "The upper bound of the target range is used.\n\nSource: federalreserve.gov." },
+  ],
+}
+const PM_EVENT = [{
+  slug: "fed-decision-in-january", title: "Fed decision in January?", closed: false, active: true, endDate: "2027-01-28T00:00:00Z",
+  description: "This market resolves on the upper bound of the target range.\n\nClarification (Dec 18): a statement after 2pm ET counts.",
+  markets: [
+    { slug: "fed-holds-in-january", question: "Fed holds in January?", groupItemTitle: "No change", closed: false, active: true, endDate: "2027-01-28T00:00:00Z", outcomes: "[\"Yes\", \"No\"]", bestBid: "0.86", bestAsk: "0.87", lastTradePrice: 0.87 },
+    { slug: "fed-cuts-25-in-january", question: "Fed cuts 25 bps in January?", groupItemTitle: "25 bps decrease", closed: false, active: true, endDate: "2027-01-28T00:00:00Z", outcomes: "[\"Yes\", \"No\"]", bestBid: "0.12", bestAsk: "0.13", lastTradePrice: 0.12 },
+  ],
+}]
+function venue2({ hlDown = false } = {}) {
+  const calls = []
+  const get = async (url, post) => {
+    calls.push({ url, post })
+    if (url.includes("hyperliquid")) return hlDown ? null : { status: 200, data: HL }
+    if (url.endsWith("/markets/KXFEDDECISION-27JAN-H0")) return { status: 200, data: { market: KX_EVENT.markets[2] } }
+    if (url.endsWith("/events/KXFEDDECISION-27JAN")) return { status: 200, data: KX_EVENT }
+    if (url.includes("kalshi")) return { status: 404, data: {} }
+    if (url.includes("/events?slug=fed-decision-in-january")) return { status: 200, data: PM_EVENT }
+    return { status: 200, data: [] }
+  }
+  return { get, calls }
+}
+check(35, "a polymarket.us link yields the slug, marked as read via polymarket.us", (() => { const c = candidates("https://polymarket.us/event/fed-decision-in-january"); return c[0].venue === "polymarket" && c[0].id === "fed-decision-in-january" && c[0].via === "polymarket.us" })())
+check(36, "a Hyperliquid trade link yields the coin, case kept", candidates("https://app.hyperliquid.xyz/trade/kPEPE")[0].venue === "hyperliquid" && candidates("https://app.hyperliquid.xyz/trade/kPEPE")[0].id === "kPEPE")
+check(37, "a Hyperliquid spot pair, a builder perp and a non-trade page are not read", candidates("https://app.hyperliquid.xyz/trade/PURR%2FUSDC").length === 0 && candidates("https://app.hyperliquid.xyz/trade/xyz:TSLA").length === 0 && candidates("https://app.hyperliquid.xyz/portfolio").length === 0)
+check(38, "venueOfUrl: links only, never a bare id", venueOfUrl("https://kalshi.com/markets/kxfed/x/kxfed-27jan") === "kalshi" && venueOfUrl("https://www.polymarket.com/event/a-b-c") === "polymarket" && venueOfUrl("https://app.hyperliquid.xyz/trade/BTC") === "hyperliquid" && venueOfUrl("KXFED-27JAN") === null && venueOfUrl("https://evil.example/kalshi.com/x") === null)
+v = venue2(); r = await lookupMarket("https://app.hyperliquid.xyz/trade/btc", v.get, NOW)
+const p = r.market && r.market.perp
+check(39, "a Hyperliquid perp resolves with the venue's numbers", r.found && r.market.venue === "hyperliquid" && r.market.level === "perp" && r.market.id === "BTC" && r.market.state === "open" && p.mark === 97000 && p.max_leverage === 40 && p.funding_1h_pct === 0.0013 && p.open_interest_usd === 2910048500 && p.change_24h_pct === 2.11 && p.volume_24h_usd === 2500000001 && p.read_at === NOW.toISOString(), JSON.stringify(r.market))
+check(40, "Hyperliquid is read with one POST of metaAndAssetCtxs", v.calls.length === 1 && v.calls[0].post && v.calls[0].post.type === "metaAndAssetCtxs")
+r = await lookupMarket("https://app.hyperliquid.xyz/trade/OLD", venue2().get, NOW)
+check(41, "a delisted perp is closed; an unlisted one is not found", r.found && r.market.state === "closed" && (await lookupMarket("https://app.hyperliquid.xyz/trade/NOPE", venue2().get, NOW)).found === false)
+r = await lookupMarket("https://app.hyperliquid.xyz/trade/BTC", venue2({ hlDown: true }).get, NOW)
+check(42, "Hyperliquid unreachable is reached:false", r.reached === false && r.found === false)
+r = await lookupMarket("https://kalshi.com/markets/kxfeddecision/fed-decision/kxfeddecision-27jan", venue2().get, NOW)
+const cs = r.market && r.market.contracts
+check(43, "a Kalshi event link lists its contracts, open ones first, with the venue's prices", r.market.level === "event" && cs.length === 3 && cs[0].id === "KXFEDDECISION-27JAN-C25" && cs[1].id === "KXFEDDECISION-27JAN-H0" && cs[1].outcome === "Hold" && cs[1].yes_bid === 87 && cs[1].yes_ask === 88 && cs[2].state === "settled" && cs[2].yes_bid === null, JSON.stringify(cs))
+r = await lookupMarket("KXFEDDECISION-27JAN-H0", venue2().get, NOW)
+check(44, "a Kalshi contract carries the full rules, primary then secondary, paragraphs kept", r.market.rules_full === "If the Federal Reserve does a Hike of 0bps on January 27, 2027, then the market resolves to Yes.\n\nThe upper bound of the target range is used.\n\nSource: federalreserve.gov.", JSON.stringify(r.market.rules_full))
+r = await lookupMarket("https://polymarket.us/event/fed-decision-in-january", venue2().get, NOW)
+check(45, "a polymarket.us event resolves through the gamma record, says so, and lists its contracts", r.found && r.market.read_via === "polymarket.us" && r.market.contracts.length === 2 && r.market.contracts[0].outcome === "No change" && r.market.contracts[0].yes_ask === 87, JSON.stringify(r.market).slice(0, 300))
+check(46, "Polymarket's full description keeps its clarification", /Clarification \(Dec 18\)/.test(r.market.rules_full) && r.market.rule.length <= 240)
+check(47, "full rules are capped", fullText("x ".repeat(RULES_FULL_MAX)).length <= RULES_FULL_MAX + 3)
+const big = { event: { event_ticker: "KXBIG-1", title: "Big" }, markets: Array.from({ length: 60 }, (_, i) => ({ ticker: `KXBIG-1-M${i}`, title: `M${i}`, status: "active" })) }
+check(48, "an event's contract list is capped", fromKalshiEvent(big).contracts.length === EVENT_CONTRACTS_MAX)
+const front = JSON.stringify([await lookupMarket("https://app.hyperliquid.xyz/trade/BTC", venue2().get, NOW), await lookupMarket("https://kalshi.com/markets/kxfeddecision/x/kxfeddecision-27jan", venue2().get, NOW)])
+check(49, "the new fields pick no side and recommend nothing", !/"side"|recommend|should|probab|odds|long|short/i.test(front))
 
 console.log(`\n${pass} passed, ${failures.length} failed`)
 if (failures.length) { for (const f of failures) console.log("  - " + f); process.exit(1) }

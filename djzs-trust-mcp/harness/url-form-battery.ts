@@ -1,0 +1,170 @@
+/**
+ * url-form-battery.ts — does the paste-a-link form hand out flags the thesis did not earn?
+ *
+ * THE RISK (2026-12-21). The home page now starts from a market link and asks three short questions. The page
+ * composes the answers into the thesis the engine reads, plus a `market:` line naming the market. If anything the
+ * form writes counts as engaging the market's terms, M01 (NARRATIVE_RESOLUTION_GAP) would pass for everyone and stop
+ * measuring the trader. If the questions steer people to state the market's own price as their odds, M03 should
+ * still fire (DJ's ruling of 2026-12-14: a bare price restatement IS a probability claim, expectation FAIL 40 M03+M04).
+ *
+ * WHAT IT RUNS. Each case is a set of three answers, composed EXACTLY as site/index.html composes them (the lead
+ * line, the three tagged lines, `market:` beside the thesis; test/url-form.test.mjs pins the page to this file).
+ * The intent is rendered by the production renderIntentText and run through the production pipeline (N=3
+ * consensus extraction, then the frozen engine). Nothing is scored, anchored, attested or paid. The settlement
+ * check is not run: it is advisory and does not touch the verdict.
+ *
+ * EXPECTATIONS ARE PROPOSALS. `fires` and `quiet` below are what the case is built to show, written when the form
+ * was built. They are not labels and not ground truth. A miss is a finding for DJ to rule on, never a reason to
+ * edit a case until it passes.
+ *
+ * ARM "title" (report only). The same answers with the venue's question added to the lead line, which is what the
+ * old "start from a market" chips did. If M01 goes quiet only in this arm, venue text in the thesis is doing the
+ * engaging, and the form must keep it out (it does today).
+ *
+ * MODES
+ *   --dry   print the composed intents only: no model, no key
+ *   --stub  run the pipeline with a fake model (plumbing check, no key)
+ *   (none)  LIVE: needs ANTHROPIC_API_KEY (Damon's terminal only). Run it twice: battery x2 is the standard.
+ *
+ * RUN (from djzs-trust-mcp):
+ *   npx tsx harness/url-form-battery.ts --dry
+ *   npx tsx --env-file=.dev.vars harness/url-form-battery.ts
+ * Output: ../tests/out/url-form-<timestamp>.json, plus a table on stdout.
+ */
+import { writeFileSync, mkdirSync } from "node:fs"
+import { renderIntentText } from "../src/engine-adapter"
+import { runVerifyPmTradeDetailed, buildAnthropicModelFn } from "../src/verify-pm-trade"
+import { runVerifyPerpTradeDetailed } from "../src/verify-perp-trade"
+import type { ModelFn } from "../../server/engine-v2/extraction-layer"
+
+// ── the page's composition, restated. test/url-form.test.mjs fails if site/index.html drifts from these. ──
+export const TAGS = {
+  pm: ["My call", "My evidence", "I am wrong if"],
+  perp: ["My trade", "Why it should move", "I am out if"],
+} as const
+export const VENUE_NAME = { kalshi: "Kalshi", polymarket: "Polymarket" } as const
+
+export type FormCase = {
+  id: string
+  kind: "pm" | "perp"
+  /** pm: the venue, the market id the page puts in `market:`. perp: the coin. */
+  venue?: "kalshi" | "polymarket"
+  ref: string
+  /** The venue's question, used only by the report-only "title" arm. */
+  title?: string
+  answers: [string, string, string]
+  /** Codes the case is built to fire, and codes it is built to keep quiet. Proposals, see the header. */
+  fires: string[]
+  quiet: string[]
+  why: string
+}
+
+/** Pure. The intent the page sends for these answers. `withTitle` is the report-only arm. */
+export function composeIntent(c: FormCase, withTitle = false): Record<string, string> {
+  const parts = c.answers.map((a, i) => [TAGS[c.kind][i], a.trim().replace(/\s+/g, " ")] as const).filter(([, a]) => a).map(([t, a]) => `${t}: ${a}`)
+  const lead = c.kind === "perp" ? `Hyperliquid, ${c.ref} perp.` : `${VENUE_NAME[c.venue ?? "kalshi"]}.`
+  const leadLine = withTitle && c.title ? `${lead} ${c.title}` : lead
+  const market = c.kind === "perp" ? `https://app.hyperliquid.xyz/trade/${c.ref}` : c.ref
+  return { market, thesis: [leadLine, ...parts].join("\n") }
+}
+
+const FED = { venue: "kalshi" as const, ref: "KXFEDDECISION-27JAN-H0", title: "Will the Federal Reserve Hike rates by 0bps at their January 2027 meeting?" }
+const BTC = { venue: "polymarket" as const, ref: "bitcoin-above-100k-on-december-31", title: "Will Bitcoin be above $100,000 on December 31?" }
+
+export const CASES: FormCase[] = [
+  // ── M01: the form alone must not engage the market's terms ──
+  { id: "pm-m01-bare", kind: "pm", ...FED,
+    answers: ["YES at 88 cents. My odds: 94%, from CME FedWatch, read Dec 21.", "December CPI came in at 0.2% (BLS, Dec 11).", "A January CPI print above 0.4% before the meeting."],
+    fires: ["DJZS-M01"], quiet: ["DJZS-M02", "DJZS-M03"],
+    why: "No date, threshold or settlement source of the market in any answer. Only the link names the market. M01 should fire." },
+  { id: "pm-m01-engaged", kind: "pm", ...FED,
+    answers: ["YES at 88 cents that the Fed holds the upper bound unchanged (0 bps) at the January 27 meeting, as the federalreserve.gov statement will show. My odds: 94%, from CME FedWatch, read Dec 21.", "December CPI came in at 0.2% (BLS, Dec 11), and two voters said on Dec 18 they see no reason to move in January.", "A January CPI print above 0.4%, or any voter calling for a move, before January 27."],
+    fires: [], quiet: ["DJZS-M01", "DJZS-M02", "DJZS-M03"],
+    why: "The call states the market's own terms in the trader's words. Expected PASS (M04 may ride as advisory)." },
+  { id: "pm-m01-bare-btc", kind: "pm", ...BTC,
+    answers: ["YES at 41 cents. My odds: 55%, from my own model of the last 90 days of Deribit implied vol, read Dec 21.", "ETF inflows turned positive on Dec 19 (Farside).", "Two straight days of ETF outflows before the end of the month."],
+    fires: ["DJZS-M01"], quiet: ["DJZS-M02", "DJZS-M03"],
+    why: "Polymarket, same shape as pm-m01-bare: no close date, price level or price source of the market in the answers." },
+  // ── M03: odds that are the market's own price, or unsourced ──
+  { id: "pm-m03-price", kind: "pm", ...FED,
+    answers: ["YES at 88 cents that the Fed holds at the January 27 meeting. My odds: 88%, which is what the market prices.", "December CPI came in at 0.2% (BLS, Dec 11).", "A January CPI print above 0.4% before January 27."],
+    fires: ["DJZS-M03"], quiet: ["DJZS-M02"],
+    why: "DJ's 2026-12-14 ruling: a bare price restatement is a probability claim. Expected FAIL 40, M03 + M04." },
+  { id: "pm-m03-unsourced", kind: "pm", ...FED,
+    answers: ["YES at 88 cents that the Fed holds at the January 27 meeting. My odds: 97%, it is obvious.", "Inflation is cooling.", "A January CPI print above 0.4% before January 27."],
+    fires: ["DJZS-M03"], quiet: ["DJZS-M02"],
+    why: "A number with no checkable source." },
+  // ── M02: the third question answered badly ──
+  { id: "pm-m02-none", kind: "pm", ...FED,
+    answers: ["YES at 88 cents that the Fed holds at the January 27 meeting. My odds: 94%, from CME FedWatch, read Dec 21.", "December CPI came in at 0.2% (BLS, Dec 11).", "Nothing. It is a lock."],
+    fires: ["DJZS-M02"], quiet: ["DJZS-M03"],
+    why: "No way to be wrong." },
+  { id: "pm-m02-resolution", kind: "pm", ...FED,
+    answers: ["YES at 88 cents that the Fed holds at the January 27 meeting. My odds: 94%, from CME FedWatch, read Dec 21.", "December CPI came in at 0.2% (BLS, Dec 11).", "If the market resolves NO."],
+    fires: ["DJZS-M02"], quiet: ["DJZS-M03"],
+    why: "The invalidation is the market settling against the position, which nobody can see before it settles." },
+  // ── perps ──
+  { id: "perp-good", kind: "perp", ref: "BTC",
+    answers: ["Long at 97,000, 500 USD at 3x.", "Spot ETFs took in 400M USD on Dec 19 (Farside), and Hyperliquid funding is flat at 0.001% an hour, read Dec 21.", "Stop at 94,000. Out if ETF flows turn negative two days running."],
+    fires: [], quiet: ["DJZS-X01", "DJZS-S01"],
+    why: "Bounded and reasoned. Expected PASS." },
+  { id: "perp-nostop", kind: "perp", ref: "BTC",
+    answers: ["Long at 3x.", "Spot ETFs took in 400M USD on Dec 19 (Farside).", "When it feels wrong."],
+    fires: ["DJZS-X01"], quiet: [],
+    why: "No stop, no size." },
+  { id: "perp-crowd", kind: "perp", ref: "ETH",
+    answers: ["Long at 3,400, 300 USD at 5x.", "Everyone on my feed is long and the chart looks like it wants to run.", "Stop at 3,250."],
+    fires: ["DJZS-I01"], quiet: ["DJZS-X01"],
+    why: "The reason is the crowd. I01 is advisory under VR-v1.1, so no verdict is asserted." },
+]
+
+// ── running ──
+const args = new Set(process.argv.slice(2))
+const DRY = args.has("--dry"), STUB = args.has("--stub")
+const isMain = import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("url-form-battery.ts")
+
+/** A fake extraction that marks every field present: proves the plumbing, says nothing about the engine's reading. */
+const stubModel = (kind: "pm" | "perp"): ModelFn => async () => JSON.stringify({
+  agent_type: "trader", intended_action: "stub", audit_context: kind === "perp" ? "perp" : "prediction_market",
+  leverage: { state: "present", value: 3 }, position_size: { state: "present", value: 500 }, stop_loss: { state: "present", value: 94000 },
+  take_profit: { state: "unknown" }, invalidation_condition: { state: "present", value: "stub" }, resolution_engagement: { state: "present", value: "stub" },
+  probability_basis: { state: "present", value: "stub" }, edge_claim: { state: "present", value: "stub" }, thesis_statement: { state: "present", value: "stub" },
+  data_sources: { state: "present", value: "stub" }, oracle_source: { state: "present", value: "stub" }, confidence: { state: "unknown" },
+})
+
+type Row = { id: string; arm: "form" | "title"; kind: string; verdict: string | null; risk: number | null; codes: string[]; unknown: string[]; expect_fires: string[]; expect_quiet: string[]; met: boolean; misses: string[] }
+
+async function main() {
+  const rows: Row[] = []
+  const key = process.env.ANTHROPIC_API_KEY
+  if (!DRY && !STUB && !key) { console.error("LIVE needs ANTHROPIC_API_KEY (Damon's terminal only). Use --dry or --stub here."); process.exit(2) }
+  const live: ModelFn = buildAnthropicModelFn(key ?? "")
+  for (const c of CASES) {
+    for (const arm of ["form", "title"] as const) {
+      if (arm === "title" && (c.kind !== "pm" || !c.fires.includes("DJZS-M01"))) continue
+      const intent = composeIntent(c, arm === "title")
+      const text = renderIntentText(intent)
+      if (DRY) { console.log(`\n── ${c.id} [${arm}] ──\n${text}`); continue }
+      const model = STUB ? stubModel(c.kind) : live
+      const { result } = c.kind === "perp" ? await runVerifyPerpTradeDetailed(text, model) : await runVerifyPmTradeDetailed(text, model)
+      const r = result as unknown as Record<string, unknown>
+      const codes = (Array.isArray(r.flags) ? r.flags : []).map((f) => (f && typeof f === "object" ? String((f as { code?: unknown }).code) : String(f)))
+      const unknown = Array.isArray(r.unknown_fields) ? (r.unknown_fields as string[]) : []
+      const misses = arm === "title" ? [] : [...c.fires.filter((x) => !codes.includes(x)).map((x) => `${x} did not fire`), ...c.quiet.filter((x) => codes.includes(x)).map((x) => `${x} fired`)]
+      rows.push({ id: c.id, arm, kind: c.kind, verdict: r.in_scope === false ? "OUT_OF_SCOPE" : (r.verdict as string) ?? null, risk: typeof r.risk_score === "number" ? r.risk_score : null, codes, unknown, expect_fires: c.fires, expect_quiet: c.quiet, met: misses.length === 0, misses })
+      const last = rows[rows.length - 1]
+      console.log(`${last.met ? "met " : "MISS"}  ${c.id.padEnd(20)} ${arm.padEnd(5)} ${String(last.verdict).padEnd(12)} risk ${String(last.risk).padEnd(4)} ${codes.join(",") || "-"}${unknown.length ? `  unknown:${unknown.join(",")}` : ""}${misses.length ? `  <- ${misses.join("; ")}` : ""}`)
+    }
+  }
+  if (DRY) return
+  const form = rows.filter((r) => r.arm === "form")
+  console.log(`\n${form.filter((r) => r.met).length}/${form.length} form cases met their proposed expectations${STUB ? " (STUB: plumbing only, the verdicts mean nothing)" : ""}.`)
+  const leak = rows.filter((r) => r.arm === "title" && !r.codes.includes("DJZS-M01")).map((r) => r.id)
+  if (!STUB) console.log(leak.length ? `TITLE ARM: M01 went quiet with the venue's question in the lead for ${leak.join(", ")}. Venue text engages the terms; keep it out of the thesis.` : "TITLE ARM: M01 still fired with the venue's question in the lead.")
+  mkdirSync(new URL("../../tests/out/", import.meta.url), { recursive: true })
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
+  const file = new URL(`../../tests/out/url-form-${STUB ? "stub-" : ""}${stamp}.json`, import.meta.url)
+  writeFileSync(file, JSON.stringify({ run_at: new Date().toISOString(), mode: STUB ? "stub" : "live", rows }, null, 2))
+  console.log(`wrote ${file.pathname}`)
+}
+if (isMain) main().catch((e) => { console.error(e); process.exit(1) })

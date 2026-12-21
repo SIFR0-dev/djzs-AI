@@ -155,13 +155,14 @@ export type MarketRef = { venue: "kalshi" | "polymarket"; id: string; found_by: 
 /** The market references in an intent, in the order they should be tried. URLs first, then tickers, then market lines. */
 export function marketRefs(intent: string): MarketRef[] {
   const out: MarketRef[] = []
-  const push = (refs: { venue: "kalshi" | "polymarket"; id: string }[], found_by: MarketRef["found_by"]) => {
-    for (const r of refs) if (!out.some((o) => o.venue === r.venue && o.id === r.id)) out.push({ ...r, found_by })
+  // A Hyperliquid perp has no settlement rules, so only the two prediction-market venues are kept.
+  const push = (refs: { venue: string; id: string }[], found_by: MarketRef["found_by"]) => {
+    for (const r of refs) if ((r.venue === "kalshi" || r.venue === "polymarket") && !out.some((o) => o.venue === r.venue && o.id === r.id)) out.push({ venue: r.venue, id: r.id, found_by })
   }
   for (const url of extractCitations(intent)) {
     let host = ""
     try { host = new URL(url).hostname.toLowerCase().replace(/^www\./, "") } catch { continue }
-    if (host === "kalshi.com" || host === "polymarket.com") push(candidates(url), "url")
+    if (host === "kalshi.com" || host === "polymarket.com" || host === "polymarket.us") push(candidates(url), "url")
   }
   for (const m of intent.matchAll(KALSHI_TICKER_RE)) push(candidates(m[0]).filter((c) => c.venue === "kalshi"), "ticker")
   for (const m of intent.matchAll(MARKET_LINE_RE)) push(candidates(m[1]), "market_line")
