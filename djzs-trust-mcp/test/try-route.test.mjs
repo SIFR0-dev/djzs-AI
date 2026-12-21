@@ -313,5 +313,40 @@ check(2, "the text names the cap and that nothing moves", TRY_MESSAGE_FORMAT.inc
   if (stillOpen.length === 0) console.log("  WARN no curated example is open today: /try shows its empty state until one is added to TRY_EXAMPLES")
 }
 
+// ── market_url (2026-12-21): the pasted link rides into the intent as `market:`, and nothing else of the venue's does ──
+{
+  const db = fakeD1()
+  const env = { TELEMETRY: db, SETTLEMENT_CHECK: "off" }
+  const THESIS = "Buying YES at 40 cents. CME FedWatch puts a hold at 55% as of Dec 20. I am wrong if the January CPI print comes in above 0.4% before the meeting."
+  const URL_PM = "https://kalshi.com/markets/kxfeddecision/fed-decision/kxfeddecision-27jan"
+  const seen = []
+  const spy = async (prompt) => { seen.push(String(prompt)); return JSON.stringify(PM_EXTRACTION) }
+  const ok = await j(await handleTryVerdict(post({ kind: "pm", intent: { thesis: THESIS }, market_url: URL_PM, anon: "dddddddddddddddddddddddddddddddd" }), env, spy))
+  check(63, "a Kalshi market_url with kind pm is accepted", ok.status === 200 && ok.body.ok === true, JSON.stringify(ok.body).slice(0, 160))
+  check(64, "intent_sha256 is over the intent with market: <url> added", ok.body.intent_sha256 === intentSha256({ thesis: THESIS, market: URL_PM }))
+  check(65, "the engine reads the link and the person's words, and no venue rule text", seen.length > 0 && seen.every((p) => p.includes(URL_PM) && p.includes(THESIS) && !/resolves to Yes/i.test(p)))
+  const pmHl = await j(await handleTryVerdict(post({ kind: "pm", intent: { thesis: THESIS }, market_url: "https://app.hyperliquid.xyz/trade/BTC", anon: "dddddddddddddddddddddddddddddddd" }), env, spy))
+  check(66, "a Hyperliquid link with kind pm is 400 market_kind_mismatch, before any slot", pmHl.status === 400 && pmHl.body.error === "market_kind_mismatch")
+  const perpK = await j(await handleTryVerdict(post({ kind: "perp", intent: { thesis: THESIS }, market_url: URL_PM, anon: "dddddddddddddddddddddddddddddddd" }), env, spy))
+  check(67, "a Kalshi link with kind perp is 400 market_kind_mismatch", perpK.status === 400 && perpK.body.error === "market_kind_mismatch")
+  const junk = await j(await handleTryVerdict(post({ kind: "pm", intent: { thesis: THESIS }, market_url: "https://example.com/markets/KXFED-1", anon: "dddddddddddddddddddddddddddddddd" }), env, spy))
+  const notStr = await j(await handleTryVerdict(post({ kind: "pm", intent: { thesis: THESIS }, market_url: 42, anon: "dddddddddddddddddddddddddddddddd" }), env, spy))
+  const bare = await j(await handleTryVerdict(post({ kind: "pm", intent: { thesis: THESIS }, market_url: "KXFEDDECISION-27JAN", anon: "dddddddddddddddddddddddddddddddd" }), env, spy))
+  check(68, "another site, a number or a bare ticker is 400 bad_market_url", [junk, notStr, bare].every((r) => r.status === 400 && r.body.error === "bad_market_url"))
+  const clash = await j(await handleTryVerdict(post({ kind: "pm", intent: { thesis: THESIS, market: "KXOTHER-1" }, market_url: URL_PM, anon: "dddddddddddddddddddddddddddddddd" }), env, spy))
+  check(69, "intent.market that differs from market_url is 400 market_url_conflict", clash.status === 400 && clash.body.error === "market_url_conflict")
+  check(70, "the refusals used no slot", db._verdict.get(`${day}|anon:dddddddddddddddddddddddddddddddd`) === 1)
+  const us = await j(await handleTryVerdict(post({ kind: "pm", intent: { thesis: THESIS }, market_url: "https://polymarket.us/event/fed-decision-in-january", anon: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" }), env, stubModel(PM_EXTRACTION)))
+  check(71, "a polymarket.us link is accepted for kind pm", us.status === 200 && us.body.ok === true)
+  const PERP_X = { ...PM_EXTRACTION, audit_context: "perp", leverage: { state: "present", value: 3 }, stop_loss: { state: "present", value: 94000 }, thesis_statement: { state: "present", value: "spot ETF inflows" } }
+  const hl = await j(await handleTryVerdict(post({ kind: "perp", intent: { thesis: "Long BTC at 97000, stop 94000, size 500 USD at 3x, because spot ETF inflows per Farside as of Dec 20." }, market_url: "https://app.hyperliquid.xyz/trade/BTC", anon: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" }), env, stubModel(PERP_X)))
+  check(72, "a Hyperliquid link is accepted for kind perp", hl.status === 200 && hl.body.ok === true, JSON.stringify(hl.body).slice(0, 160))
+  // A wallet signs the merged intent; signing the unmerged one is refused as a different intent.
+  const merged = { thesis: THESIS, market: URL_PM }
+  const signedMerged = await j(await handleTryVerdict(post({ kind: "pm", intent: { thesis: THESIS }, market_url: URL_PM, address: account.address, day, signature: await sign(account, merged) }), env, stubModel(PM_EXTRACTION)))
+  const signedBare = await j(await handleTryVerdict(post({ kind: "pm", intent: { thesis: THESIS }, market_url: URL_PM, address: account.address, day, signature: await sign(account, { thesis: THESIS }) }), env, stubModel(PM_EXTRACTION)))
+  check(73, "a wallet signs the intent with market added; the bare intent's signature is refused", signedMerged.status === 200 && signedBare.status === 401 && signedBare.body.error === "bad_signature")
+}
+
 console.log(`\n${pass} passed, ${failures.length} failed`)
 if (failures.length) { console.log(failures.join("\n")); process.exit(1) }

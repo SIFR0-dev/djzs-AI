@@ -81,6 +81,9 @@ jobs:
       - name: "/try/market: an id resolves to the venue's own title and open/closed/settled; unknown is found:false, a venue down is reached:false; no price or side"
         run: npx tsx test/try-market-lookup.test.mjs
         working-directory: djzs-trust-mcp
+      - name: "paste-a-link form: the page composes the thesis the battery tests, and copies none of the venue's terms into it"
+        run: npx tsx test/url-form.test.mjs
+        working-directory: djzs-trust-mcp
       - name: "check_thesis (free MCP tool): the route's own verdict and hash, one shared daily row inside the global cap, refusals are results not throws, unreachable over HTTP"
         run: npx tsx test/free-check-tool.test.mjs
         working-directory: djzs-trust-mcp

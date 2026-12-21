@@ -42,6 +42,7 @@ import { runVerifyPerpTradeDetailed } from "./verify-perp-trade"
 import { pipelineOptions, type LanesEnv } from "./lanes"
 import { startSourceCheck, type SourcesBlock } from "./source-check"
 import { startSettlementCheck, type SettlementBlock } from "./settlement-check"
+import { venueOfUrl } from "./try-market-lookup"
 import { explainUnsettled, type UnsettledField } from "./unsettled"
 import { intentSha256, renderIntentText } from "./engine-adapter"
 import { intentHash, toDJZSIntent, type PmIntentLike, type PerpIntentLike } from "./djzs-intent"
@@ -74,6 +75,8 @@ export function mcpDailyLimit(env: { TRY_MCP_DAILY_LIMIT?: string }): number {
 }
 /** Upper bound on the intent's JSON, so a free call cannot buy an arbitrarily long extraction. */
 export const TRY_MAX_INTENT_BYTES = 4096
+/** The longest market_url accepted. A venue link is far shorter; a longer one is not a link this route reads. */
+export const TRY_MAX_MARKET_URL = 400
 export const TRY_KINDS = ["pm", "perp"] as const
 export type TryKind = (typeof TRY_KINDS)[number]
 
@@ -296,8 +299,21 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
   }
   const kind = body.kind
   if (kind !== "pm" && kind !== "perp") return json({ ok: false, error: "bad_kind", allowed: TRY_KINDS }, 400)
-  const intent = body.intent
-  if (!intent || typeof intent !== "object" || Array.isArray(intent)) return json({ ok: false, error: "missing_intent", schema: "intent must be an object" }, 400)
+  const sent = body.intent
+  if (!sent || typeof sent !== "object" || Array.isArray(sent)) return json({ ok: false, error: "missing_intent", schema: "intent must be an object" }, 400)
+  // market_url (2026-12-21): a venue link the caller names beside the thesis. It is written into the intent as
+  // `market: <url>`, exactly what pasting the link into the thesis would give the engine. The venue's terms are NOT
+  // added: M01 must keep measuring what the caller wrote. The settlement check finds the market from that line.
+  // A wallet caller signs the intent AFTER this merge (intent_sha256 in the answer is over the merged intent).
+  let intent = sent as Record<string, unknown>
+  if (body.market_url !== undefined) {
+    const mu = typeof body.market_url === "string" ? body.market_url.trim() : ""
+    const venue = mu.length <= TRY_MAX_MARKET_URL ? venueOfUrl(mu) : null
+    if (!venue) return json({ ok: false, error: "bad_market_url", detail: "market_url must be a kalshi.com, polymarket.com, polymarket.us or app.hyperliquid.xyz/trade/<COIN> link" }, 400)
+    if ((venue === "hyperliquid") !== (kind === "perp")) return json({ ok: false, error: "market_kind_mismatch", detail: venue === "hyperliquid" ? "a Hyperliquid perp link goes with kind perp" : "a Kalshi or Polymarket link goes with kind pm" }, 400)
+    if (intent.market !== undefined && intent.market !== mu) return json({ ok: false, error: "market_url_conflict", detail: "intent.market is set and differs from market_url; send one" }, 400)
+    intent = { ...intent, market: mu }
+  }
   if (JSON.stringify(intent).length > TRY_MAX_INTENT_BYTES) return json({ ok: false, error: "intent_too_large", max_bytes: TRY_MAX_INTENT_BYTES }, 413)
   const day = utcDay()
   const sha = intentSha256(intent)

@@ -42,13 +42,14 @@ export type CheckThesisResult = {
 const out = (o: Record<string, unknown>, isError = false): CheckThesisResult =>
   ({ content: [{ type: "text", text: JSON.stringify(o, null, 2) }], structuredContent: o, ...(isError ? { isError: true as const } : {}) })
 
-export async function runCheckThesis(args: { kind: CheckThesisKind; thesis: string }, env: TryEnv, modelFn?: ModelFn): Promise<CheckThesisResult> {
+export async function runCheckThesis(args: { kind: CheckThesisKind; thesis: string; market_url?: string }, env: TryEnv, modelFn?: ModelFn): Promise<CheckThesisResult> {
   const kind = args.kind === "perp_or_spot" ? "perp" : "pm"
   const thesis = String(args.thesis ?? "").trim()
   const request = new Request("https://mcp.djzs.ai/try/verdict", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ kind, intent: { thesis } }),
+    // market_url rides through unchanged; /try/verdict validates it and writes it into the intent as `market:`.
+    body: JSON.stringify({ kind, intent: { thesis }, ...(typeof args.market_url === "string" && args.market_url.trim() ? { market_url: args.market_url.trim() } : {}) }),
   })
   const res = await handleTryVerdict(request, env, modelFn, { quotaKey: { id: TRY_MCP_QUOTA_KEY, limit: mcpDailyLimit(env) } })
   let body: Record<string, unknown>
@@ -72,5 +73,6 @@ export async function runCheckThesis(args: { kind: CheckThesisKind; thesis: stri
       web: "https://djzs.ai",
     }, true)
   }
-  return out({ status: "UNAVAILABLE", free: true, error: typeof body.error === "string" ? body.error : "audit_unavailable" }, true)
+  // A bad market_url is the caller's to fix, so its detail is passed back (fixed text from try-route, never a venue's).
+  return out({ status: "UNAVAILABLE", free: true, error: typeof body.error === "string" ? body.error : "audit_unavailable", ...(res.status === 400 && typeof body.detail === "string" ? { detail: body.detail } : {}) }, true)
 }

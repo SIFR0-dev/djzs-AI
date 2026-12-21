@@ -44,6 +44,9 @@ check("a `market:` line of a rendered intent object is found (a slug tries Polym
   marketRefs("market: fed-decision-in-december\nside: NO\nthesis: the Fed holds")[0],
   { venue: "polymarket", id: "fed-decision-in-december", found_by: "market_line" })
 check("other hosts and words are not markets", marketRefs("Per https://news.example.com/fed the Fed holds. BTC-USD looks strong."), [])
+check("a polymarket.us link is a market; a Hyperliquid perp link is not (no settlement rules)",
+  marketRefs("market: https://polymarket.us/event/fed-decision-in-january\nthesis: see https://app.hyperliquid.xyz/trade/BTC").map((r) => [r.venue, r.id, r.found_by]),
+  [["polymarket", "fed-decision-in-january", "url"]])
 
 // ── sentences, dates, figures ──────────────────────────────────────────────
 check("sentences split on . ! ? ; and newlines, never inside 4.25 or a URL",

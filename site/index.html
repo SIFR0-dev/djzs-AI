@@ -196,6 +196,17 @@
     .keys{grid-template-columns:1fr}
     .claim{padding:14px 16px;grid-template-columns:30px 1fr;gap:0 10px}
   }
+  /* the front door: paste a market link (2026-12-21) */
+  .paste{margin:0 0 18px;padding:0 0 16px;border-bottom:1px solid var(--rule)}
+  .paste-row{display:flex;flex-wrap:wrap;gap:10px}.paste-row input{flex:1 1 320px;min-width:0;font-family:var(--mono);font-size:18px;background:var(--well);color:var(--text);border:1px solid var(--rule);border-radius:0;padding:10px 12px;min-height:48px}.paste-row input:focus{outline:none;border-color:var(--pass)}
+  .paste .log{margin-top:8px}
+  .terms{margin:12px 0 0;border:1px solid var(--rule);background:var(--panel);padding:14px 16px}.terms .src{margin:0 0 8px;font-size:14.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.terms .tt{margin:0;font-size:19px;color:var(--text);font-weight:700}.terms .oc{color:var(--pass)}
+  .terms .facts{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:16px;color:var(--muted)}.terms .facts b{color:var(--text);font-weight:700}
+  .terms details{margin:10px 0 0}.terms summary{cursor:pointer;color:var(--text);font-size:16px}.terms .rules{white-space:pre-wrap;margin:8px 0 0;font-size:15.5px;color:var(--text);max-height:320px;overflow:auto;border-left:2px solid var(--rule);padding:4px 0 4px 12px}
+  .pick{margin:12px 0 0}.pick .say{margin:0 0 8px;font-size:16.5px;color:var(--text)}.pick .opts{display:flex;flex-wrap:wrap;gap:8px}.pick .chip .px{color:var(--muted);margin-left:8px;font-size:14.5px}.pick .chip:disabled{opacity:.45;cursor:default}.pick .chip:disabled:hover{background:transparent;color:var(--pass)}.pick .chip[aria-pressed="true"]{background:var(--pass);color:var(--canvas)}.pick .chip[aria-pressed="true"] .px{color:var(--canvas)}
+  .guided{margin:14px 0 0}.guided .q{display:block;width:100%;min-height:72px;font-size:17px;margin:0 0 4px}.guided .qh{margin:0 0 12px;font-size:15px;color:var(--muted)}
+  .guided .preview{margin:6px 0 0}.guided .preview summary{cursor:pointer;font-size:16px;color:var(--text)}.guided .preview pre{white-space:pre-wrap;font-family:var(--mono);font-size:15.5px;color:var(--text);margin:8px 0 0;border-left:2px solid var(--pass);padding:4px 0 4px 12px}
+  .paste .or{margin:12px 0 0;font-size:15.5px;color:var(--muted)}.paste .or a{color:var(--pass)}
 </style>
 </head>
 <body>
@@ -221,6 +232,29 @@
       <p class="label" id="s1">your trade thesis</p>
       <div class="panel">
         <p class="status" id="last-status" hidden></p>
+        <div class="paste" id="paste">
+          <label class="flabel" for="mkt-url">Start from the market's link</label>
+          <div class="paste-row">
+            <input id="mkt-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Paste a Kalshi, Polymarket or Hyperliquid link">
+            <button type="button" class="btn" id="mkt-read">Read it</button>
+          </div>
+          <p class="log" id="mkt-log" role="status" aria-live="polite"></p>
+          <div class="terms" id="terms" hidden></div>
+          <div class="pick" id="pick" hidden></div>
+          <div class="guided" id="guided" hidden>
+            <label class="flabel" for="q1" id="q1-label">Your call</label>
+            <textarea class="q" id="q1" rows="2" spellcheck="true"></textarea>
+            <p class="qh" id="q1-help"></p>
+            <label class="flabel" for="q2" id="q2-label">Your evidence</label>
+            <textarea class="q" id="q2" rows="2" spellcheck="true"></textarea>
+            <p class="qh" id="q2-help"></p>
+            <label class="flabel" for="q3" id="q3-label">What would prove you wrong</label>
+            <textarea class="q" id="q3" rows="2" spellcheck="true"></textarea>
+            <p class="qh" id="q3-help"></p>
+            <details class="preview"><summary>What will be checked</summary><pre id="composed"></pre></details>
+          </div>
+          <p class="or" id="or-line">Or write the whole thesis yourself below.</p>
+        </div>
         <div class="kind" role="group" aria-label="What are you checking?">
           <button type="button" class="btn on" id="kind-pm" aria-pressed="true">Prediction market</button>
           <button type="button" class="btn" id="kind-perp" aria-pressed="false">Perp or spot trade</button>
@@ -362,7 +396,7 @@ let viemMod = null;
 async function viem(){ if (!viemMod) viemMod = await import(VIEM); return viemMod; }
 
 const $ = (id) => document.getElementById(id);
-const state = { provider: null, address: null, kind: "pm", last: null, out: false, bracketsFor: null, starter: null };
+const state = { provider: null, address: null, kind: "pm", last: null, out: false, bracketsFor: null, starter: null, guided: null };
 // Starters read from the worker: prediction markets and perps trading today. Empty until loadMarkets() answers.
 const live = { pm: [], perp: [], ready: false };
 const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -418,7 +452,9 @@ for (const b of document.querySelectorAll("button.copy[data-copy]")) {
 }
 
 // ── the one field
-function currentIntent(){ return { thesis: $("thesis").value.trim() }; }
+// With a pasted link in use the intent also names the market (`market: <id or link>`), the same as typing it in.
+// The venue's terms are shown above the questions and are NOT copied into the thesis: the check grades what was written.
+function currentIntent(){ const thesis = $("thesis").value.trim(); return state.guided && state.guided.ref && state.guided.on ? { market: state.guided.ref, thesis } : { thesis }; }
 function intentValid(intent){ return intent.thesis.length >= 40; }
 // 00:00 UTC in the reader's own clock, so "resets" means something without a time-zone sum.
 const RESET_LOCAL = (() => { try { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch { return ""; } })();
@@ -436,8 +472,8 @@ function refresh(){
 }
 $("thesis").addEventListener("input", refresh);
 $("thesis").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !$("run").disabled) { e.preventDefault(); $("run").click(); } });
-$("clear").addEventListener("click", () => { $("thesis").value = ""; state.starter = null; dropExample(); log("ex-log", ""); log("run-log", ""); refresh(); $("thesis").focus(); });
-$("edit-link").addEventListener("click", (e) => { e.preventDefault(); scrollToEl($("idea")); $("thesis").focus({ preventScroll: true }); });
+$("clear").addEventListener("click", () => { guidedOff(true); $("thesis").value = ""; state.starter = null; dropExample(); log("ex-log", ""); log("run-log", ""); refresh(); $("thesis").focus(); });
+$("edit-link").addEventListener("click", (e) => { e.preventDefault(); scrollToEl($("idea")); (state.guided && state.guided.on ? $("q1") : $("thesis")).focus({ preventScroll: true }); });
 const KIND = {
   pm: { needs: ["The market's own terms: the question, the date it settles, and the source that settles it.", "Your odds and where they come from: the number, a source someone else can check (a dataset, an official source or your own math), and the date you read it.", "What would prove you wrong: the specific event, before the market settles.", "Why the market is wrong. \u201CEveryone agrees\u201D is not a reason. This one is advice; it never changes the verdict."],
         hint: "The headline is not the market's rule. Name the venue and the question.", label: "Your thesis", ph: "Kalshi, [the market question]. It settles on [date] by [source]. I am buying [YES or NO] at [price]. [Your source] puts it at [number] as of [date]. I am wrong if [specific event] happens before it settles." },
@@ -447,6 +483,8 @@ const KIND = {
 function setKind(k){
   // A starter the page put in the box belongs to the tab it was picked on. Changing tab removes it; typed text stays.
   if (state.kind !== k && state.starter && $("thesis").value.trim() === state.starter) { $("thesis").value = ""; state.starter = null; }
+  // The other tab does not fit a pasted link (a perp link has no YES side): switching tab drops the link and its questions.
+  if (state.guided && state.guided.kind !== k && !state.readingLink) guidedOff(true);
   state.kind = k;
   for (const id of ["pm", "perp"]) { const on = id === k; $("kind-" + id).classList.toggle("on", on); $("kind-" + id).setAttribute("aria-pressed", String(on)); }
   $("kind-hint").textContent = KIND[k].hint; $("thesis-label").textContent = KIND[k].label; $("thesis").placeholder = KIND[k].ph;
@@ -557,6 +595,7 @@ $("run").addEventListener("click", async () => {
     state.last = { kind, intent, body };
     markExample(null);
     renderVerdict(body, prev);
+    prefillReceipt();
     showQuota(body.quota);
     log("run-log", "");
   } catch (e) {
@@ -1052,7 +1091,7 @@ function renderStarts(){
     box.appendChild(b); shown++;
   }
   $("starts-say").textContent = list.length ? (state.kind === "pm" ? "No thesis yet? Start from a market trading today:" : "No thesis yet? Start from a perp trading today:") : "No thesis yet? Start from a narrative in the news:";
-  box.hidden = shown === 0;
+  box.hidden = shown === 0 || !!(state.guided && state.guided.on);   // the link's questions replace the starters
 }
 async function loadMarkets(){
   try {
@@ -1094,6 +1133,141 @@ async function loadScan(){
     showScan(list[0], list);
   } catch { /* the recorded samples stay */ }
 }
+
+// ── the front door (2026-12-21): paste a market link, read the venue's own terms, answer three short questions.
+// The terms come from the worker's /try/market (the venue's record, no model). They are shown, labelled as the venue's,
+// and are never copied into the thesis: the check grades the person's own call, evidence and invalidation. The intent
+// names the market (`market:`), exactly as typing its id would, so the market-rules check reads the right rules.
+VENUE.hyperliquid = "Hyperliquid";
+const QS = {
+  pm: [
+    { label: "Your call, and your odds", ph: "YES at 88 cents that the Fed holds on Jan 27. My odds: 94%, from CME FedWatch, read Dec 21.", help: "Which side, at what price, your own odds, where they come from and the day you read them. The market's price is not a source for your odds.", tag: "My call" },
+    { label: "Your evidence", ph: "December CPI came in at 0.2% (BLS, Dec 11), and two voters said on Dec 18 they see no reason to move in January.", help: "What you know that the price does not reflect, and where it comes from.", tag: "My evidence" },
+    { label: "What would prove you wrong before it settles", ph: "A January CPI print above 0.4%, or any voter calling for a hike, before Jan 27.", help: "A specific event you could see before the market settles. The market settling against you does not count.", tag: "I am wrong if" },
+  ],
+  perp: [
+    { label: "Your trade", ph: "Long at 97,000, 500 USD at 3x.", help: "Long or short, entry, size and leverage.", tag: "My trade" },
+    { label: "Why the price should move", ph: "Spot ETFs took in 400M USD on Dec 19 (Farside), and funding here is flat.", help: "One reason, the data behind it, and the day you read it. What other people are doing is not a reason.", tag: "Why it should move" },
+    { label: "Your stop, or what proves you wrong", ph: "Stop at 94,000. Out if ETF flows turn negative two days running.", help: "The price or the event where you are out.", tag: "I am out if" },
+  ],
+};
+const QIDS = ["q1", "q2", "q3"];
+const num = (n, d = 2) => (typeof n === "number" && Number.isFinite(n) ? n.toLocaleString("en-US", { maximumFractionDigits: d }) : "n/a");
+const cents = (n) => (typeof n === "number" ? `${c1(n)}c` : "n/a");
+function stateWord(m){ return m.state === "open" ? "Open" : m.state === "settled" ? "Settled" : "Closed"; }
+// The venue's record, shown as the venue's. Nothing in this card is written by DJZS or sent as the thesis.
+function renderTerms(m, contract){
+  const src = m.venue === "hyperliquid" ? "Hyperliquid, read just now" : `${VENUE[m.venue]}${m.read_via ? ` (your ${esc(m.read_via)} link, read from Polymarket's public record)` : ""}, the venue's own terms`;
+  const facts = [];
+  if (m.perp) {
+    const p = m.perp;
+    facts.push(`mark <b>${num(p.mark, 6)}</b>`, `oracle <b>${num(p.oracle, 6)}</b>`, `24h <b>${p.change_24h_pct === null ? "n/a" : (p.change_24h_pct >= 0 ? "+" : "") + p.change_24h_pct + "%"}</b>`,
+      `funding <b>${p.funding_1h_pct === null ? "n/a" : p.funding_1h_pct + "% an hour"}</b>`, `open interest <b>${p.open_interest_usd === null ? "n/a" : "$" + num(p.open_interest_usd, 0)}</b>`, `max leverage <b>${p.max_leverage === null ? "n/a" : p.max_leverage + "x"}</b>`);
+  } else {
+    facts.push(`<b>${stateWord(m)}</b>`);
+    if (m.closes) facts.push(`closes <b>${esc(m.closes)}</b>`);
+    const q = m.quote;
+    if (q) facts.push(`YES bid <b>${cents(q.yes_bid)}</b>`, `ask <b>${cents(q.yes_ask)}</b>`, `last <b>${cents(q.last)}</b>`);
+  }
+  const rules = m.rules_full || m.rule;
+  $("terms").innerHTML = `<p class="src">${src}</p><p class="tt">${esc(m.title)}${m.outcome ? ` <span class="oc">· pays on ${esc(m.outcome)}</span>` : ""}</p>` +
+    `<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join("")}</ul>` +
+    (rules ? `<details open><summary>The venue's rules, in its words. Not part of your thesis.</summary><p class="rules">${esc(rules)}</p></details>` : "") +
+    (m.level === "event" && !contract ? "" : `<p class="src" style="margin-top:10px"><a href="${esc(m.url)}" target="_blank" rel="noopener">Open it on ${esc(VENUE[m.venue])}</a></p>`);
+  $("terms").hidden = false;
+}
+function renderPicker(ev){
+  const list = ev.contracts || [];
+  $("pick").innerHTML = `<p class="say">This link is the whole question. Which contract is your trade on?</p><div class="opts" role="group" aria-label="Contracts in this event">` +
+    list.map((c, i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="false"${c.state !== "open" ? " disabled" : ""}>${esc(clip(c.outcome || c.title, 40))}<span class="px">${c.state !== "open" ? esc(stateWord(c).toLowerCase()) : c.yes_ask !== null ? "YES " + cents(c.yes_ask) : ""}</span></button>`).join("") + `</div>`;
+  for (const b of $("pick").querySelectorAll("button[data-i]")) b.addEventListener("click", () => pickContract(ev, list[Number(b.dataset.i)], b));
+  $("pick").hidden = false;
+}
+async function pickContract(ev, c, btn){
+  for (const b of $("pick").querySelectorAll("button[data-i]")) b.setAttribute("aria-pressed", String(b === btn));
+  log("mkt-log", "Reading that contract's rules…");
+  const look = await readMarket(c.id);
+  if (!state.guided || state.guided.event !== ev) return;   // another link was read meanwhile
+  const m = look && look.found ? look.market : null;
+  log("mkt-log", m ? "" : "Could not read that contract's own rules. The event's terms are shown instead.", m ? "" : "xx");
+  renderTerms(m || ev, c);
+  guidedOn({ record: m || ev, event: ev, ref: c.id, kind: "pm" });
+}
+function composeThesis(){
+  const g = state.guided; if (!g) return "";
+  const set = QS[g.kind], parts = [];
+  QIDS.forEach((id, i) => { const v = $(id).value.trim().replace(/\s+/g, " "); if (v) parts.push(`${set[i].tag}: ${v}`); });
+  if (!parts.length) return "";
+  const lead = g.kind === "perp" ? `Hyperliquid, ${g.record.id} perp.` : `${VENUE[g.record.venue]}.`;
+  return [lead, ...parts].join("\n");
+}
+function syncComposed(){
+  if (!state.guided || !state.guided.on) return;
+  const t = composeThesis();
+  state.guided.composed = t; $("thesis").value = t; $("composed").textContent = t || "Answer the questions above.";
+  refresh();
+}
+function guidedOn(g){
+  const keep = state.guided && state.guided.kind === g.kind ? QIDS.map((id) => $(id).value) : null;
+  state.guided = { ...g, on: true, composed: "" };
+  QIDS.forEach((id, i) => { const q = QS[g.kind][i]; $(id + "-label").textContent = q.label; $(id).placeholder = q.ph; $(id + "-help").textContent = q.help; if (!keep) $(id).value = ""; });
+  for (const id of ["thesis", "thesis-label", "starts", "needs", "kind-hint"]) $(id).hidden = true;
+  $("guided").hidden = false;
+  $("or-line").innerHTML = `<a href="#thesis" id="free-write">Write it as free text instead</a>. What you answered moves into the box.`;
+  $("free-write").addEventListener("click", (e) => { e.preventDefault(); guidedOff(false); $("thesis").focus(); });
+  syncComposed();
+}
+// clearAll: the link and answers go too (Clear). Otherwise the composed text stays in the box as the person's own text.
+function guidedOff(clearAll){
+  const was = state.guided; state.guided = null;
+  for (const id of ["thesis", "thesis-label", "needs", "kind-hint"]) $(id).hidden = false;
+  $("starts").hidden = false; renderStarts();
+  $("guided").hidden = true;
+  $("or-line").textContent = "Or write the whole thesis yourself below.";
+  if (clearAll) { $("mkt-url").value = ""; $("terms").hidden = true; $("pick").hidden = true; log("mkt-log", ""); QIDS.forEach((id) => { $(id).value = ""; }); }
+  else if (was && was.ref && $("thesis").value && !/^market:/m.test($("thesis").value)) $("thesis").value = `Market: ${was.ref}\n` + $("thesis").value;
+  refresh();
+}
+async function readLink(){
+  const raw = $("mkt-url").value.trim();
+  if (!raw) { log("mkt-log", ""); return; }
+  if (!/^https?:\/\//i.test(raw)) { log("mkt-log", "Paste the whole link, starting with https://", "xx"); return; }
+  const cur = $("thesis").value.trim();
+  if (!replaceable(cur) && !(state.guided && cur === state.guided.composed)) { log("mkt-log", "Your own text is in the box below. Press Clear first, then read the link.", "xx"); return; }
+  const btn = $("mkt-read"); btn.disabled = true; log("mkt-log", "Reading the venue's own record…");
+  try {
+    const look = await readMarket(raw);
+    if ($("mkt-url").value.trim() !== raw) return;
+    if (!look || look.reached === false) { log("mkt-log", "The venue could not be reached just now. Try again in a moment, or write the thesis yourself below.", "xx"); return; }
+    if (!look.found) { log("mkt-log", /polymarket\.us/i.test(raw) ? "Polymarket's public record has no market at this polymarket.us link. Write the thesis yourself below and name the market in it." : /hyperliquid/i.test(raw) ? "Hyperliquid lists no perp at this link. Only main perps are read, not spot pairs or builder markets." : "No market at this link on Kalshi or Polymarket. Check the link, or write the thesis yourself below.", "xx"); return; }
+    const m = look.market, kind = m.venue === "hyperliquid" ? "perp" : "pm";
+    log("mkt-log", m.state === "open" ? "" : `This market is ${m.state === "settled" ? "already settled" : "closed to trading"}. You can still check a thesis on it, but there is no trade to make.`, m.state === "open" ? "" : "xx");
+    dropExample(); state.starter = null; state.readingLink = true; try { setKind(kind); } finally { state.readingLink = false; }
+    $("pick").hidden = true; $("pick").innerHTML = "";
+    if (m.level === "event" && (m.contracts || []).length > 1) {
+      renderTerms(m, null); renderPicker(m);
+      state.guided = { on: false, record: m, event: m, ref: "", kind, composed: "" };
+      $("guided").hidden = true;
+      return;
+    }
+    const only = m.level === "event" && (m.contracts || []).length === 1 ? m.contracts[0] : null;
+    if (only) { const one = await readMarket(only.id); const r = one && one.found ? one.market : m; renderTerms(r, only); guidedOn({ record: r, event: m, ref: only.id, kind }); return; }
+    renderTerms(m, null);
+    guidedOn({ record: m, event: null, ref: kind === "perp" ? m.url : m.id, kind });
+  } finally { btn.disabled = false; }
+}
+// After a check, the receipt box below the verdict is filled from the link: the market id, or the perp as COIN-PERP.
+function prefillReceipt(){
+  const g = state.guided; if (!g || !g.on || !g.ref) return;
+  $("r-market").value = g.kind === "perp" ? `${g.record.id}-PERP` : g.ref;
+  lookupMarketId();
+}
+$("mkt-read").addEventListener("click", readLink);
+$("mkt-url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); readLink(); } });
+$("mkt-url").addEventListener("paste", () => setTimeout(readLink, 0));
+for (const id of QIDS) { $(id).addEventListener("input", syncComposed); $(id).addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !$("run").disabled) { e.preventDefault(); $("run").click(); } }); }
+// A link can open the page on a market: djzs.ai/?market=<the venue link>
+{ const pre = new URLSearchParams(location.search).get("market"); if (pre && /^https?:\/\//i.test(pre)) { $("mkt-url").value = pre.slice(0, 400); readLink(); } }
 
 initExamples();
 loadMarkets();

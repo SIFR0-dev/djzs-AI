@@ -22,6 +22,9 @@
 - Free check over MCP: `check_thesis` (kind: prediction_market or perp_or_spot; thesis: the user's own words). Same
   engine and rulesets as the paid audits, same PASS / WAIT / FAIL and reasons. No wallet, no payment, no receipt:
   nothing is attested or anchored. One shared daily allowance for all MCP callers; LIMIT_REACHED when used up.
+  Optional market_url: the market's link (kalshi.com, polymarket.com or polymarket.us for prediction_market;
+  app.hyperliquid.xyz/trade/COIN for perp_or_spot). It names the market for the market-rules check; it does not
+  stand in for the thesis engaging the market's terms.
 - Other tools (free): `query_pol_certificates` (reads ProofOfLogic certificates from Irys mainnet,
   including every certificate verify_pm_trade anchors);
   `query_agent_trust` (on-chain audit record read directly from the trust contract on Base: total_audits, scored_audits
