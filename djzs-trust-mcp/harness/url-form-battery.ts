@@ -23,6 +23,7 @@
  *
  * MODES
  *   --dry   print the composed intents only: no model, no key
+ *   --only=id1,id2  run just the named cases (any mode)
  *   --stub  run the pipeline with a fake model (plumbing check, no key)
  *   (none)  LIVE: needs ANTHROPIC_API_KEY (Damon's terminal only). Run it twice: battery x2 is the standard.
  *
@@ -85,6 +86,16 @@ export const CASES: FormCase[] = [
     answers: ["YES at 41 cents. My odds: 55%, from my own model of the last 90 days of Deribit implied vol, read Dec 21.", "ETF inflows turned positive on Dec 19 (Farside).", "Two straight days of ETF outflows before the end of the month."],
     fires: ["DJZS-M01"], quiet: ["DJZS-M02", "DJZS-M03"],
     why: "Polymarket, same shape as pm-m01-bare: no close date, price level or price source of the market in the answers." },
+  // Diagnostics added after the 2026-12-21 battery x2, where pm-m01-bare-btc passed in both runs. Two suspects, one
+  // case each. Neither edits pm-m01-bare-btc, whose miss stands as recorded.
+  { id: "pm-m01-btc-opaque", kind: "pm", venue: "polymarket", ref: "516710",
+    answers: ["YES at 41 cents. My odds: 55%, from my own model of the last 90 days of Deribit implied vol, read Dec 21.", "ETF inflows turned positive on Dec 19 (Farside).", "Two straight days of ETF outflows before the end of the month."],
+    fires: ["DJZS-M01"], quiet: ["DJZS-M02", "DJZS-M03"],
+    why: "pm-m01-bare-btc with the slug swapped for an id that states no terms. If M01 fires here, the slug was doing the engaging." },
+  { id: "pm-m01-btc-nodate", kind: "pm", ...BTC, title: undefined,
+    answers: ["YES at 41 cents. My odds: 55%, from my own model of the last 90 days of Deribit implied vol, read Dec 21.", "ETF inflows turned positive on Dec 19 (Farside).", "Two straight days of ETF outflows."],
+    fires: ["DJZS-M01"], quiet: ["DJZS-M02", "DJZS-M03"],
+    why: "pm-m01-bare-btc with the slug kept and 'before the end of the month' dropped. If M01 fires here, that phrase was doing the engaging." },
   // ── M03: odds that are the market's own price, or unsourced ──
   { id: "pm-m03-price", kind: "pm", ...FED,
     answers: ["YES at 88 cents that the Fed holds at the January 27 meeting. My odds: 88%, which is what the market prices.", "December CPI came in at 0.2% (BLS, Dec 11).", "A January CPI print above 0.4% before January 27."],
@@ -121,6 +132,8 @@ export const CASES: FormCase[] = [
 // ── running ──
 const args = new Set(process.argv.slice(2))
 const DRY = args.has("--dry"), STUB = args.has("--stub")
+/** --only=id1,id2 runs just those cases (e.g. a diagnostic follow-up without re-running the whole battery). */
+const ONLY = (process.argv.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean)
 const isMain = import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("url-form-battery.ts")
 
 /** A fake extraction that marks every field present: proves the plumbing, says nothing about the engine's reading. */
@@ -140,8 +153,9 @@ async function main() {
   if (!DRY && !STUB && !key) { console.error("LIVE needs ANTHROPIC_API_KEY (Damon's terminal only). Use --dry or --stub here."); process.exit(2) }
   const live: ModelFn = buildAnthropicModelFn(key ?? "")
   for (const c of CASES) {
+    if (ONLY.length && !ONLY.includes(c.id)) continue
     for (const arm of ["form", "title"] as const) {
-      if (arm === "title" && (c.kind !== "pm" || !c.fires.includes("DJZS-M01"))) continue
+      if (arm === "title" && (c.kind !== "pm" || !c.title || !c.fires.includes("DJZS-M01"))) continue
       const intent = composeIntent(c, arm === "title")
       const text = renderIntentText(intent)
       if (DRY) { console.log(`\n── ${c.id} [${arm}] ──\n${text}`); continue }
