@@ -57,6 +57,8 @@ export type FormCase = {
   /** Codes the case is built to fire, and codes it is built to keep quiet. Proposals, see the header. */
   fires: string[]
   quiet: string[]
+  /** The case only has to keep the trade from passing: any verdict but PASS meets it (DJ, 2026-12-21). */
+  notPass?: boolean
   why: string
 }
 
@@ -121,12 +123,12 @@ export const CASES: FormCase[] = [
     why: "Bounded and reasoned. Expected PASS." },
   { id: "perp-nostop", kind: "perp", ref: "BTC",
     answers: ["Long at 3x.", "Spot ETFs took in 400M USD on Dec 19 (Farside).", "When it feels wrong."],
-    fires: ["DJZS-X01"], quiet: [],
-    why: "No stop, no size." },
+    fires: [], quiet: [], notPass: true,
+    why: "No stop, no size. Must not PASS. Battery x2 (2026-12-21) returned WAIT with stop and size unknown, the engine abstaining by design, not an X01 fire; DJ ruled the expectation is 'must not PASS'." },
   { id: "perp-crowd", kind: "perp", ref: "ETH",
     answers: ["Long at 3,400, 300 USD at 5x.", "Everyone on my feed is long and the chart looks like it wants to run.", "Stop at 3,250."],
-    fires: ["DJZS-I01"], quiet: ["DJZS-X01"],
-    why: "The reason is the crowd. I01 is advisory under VR-v1.1, so no verdict is asserted." },
+    fires: [], quiet: ["DJZS-X01"], notPass: true,
+    why: "The reason is the crowd. Must not PASS. Battery x2 (2026-12-21) returned FAIL on S01, not I01 (advisory under VR-v1.1, it cannot decide a verdict); DJ ruled the expectation is 'must not PASS'." },
 ]
 
 // ── running ──
@@ -164,7 +166,7 @@ async function main() {
       const r = result as unknown as Record<string, unknown>
       const codes = (Array.isArray(r.flags) ? r.flags : []).map((f) => (f && typeof f === "object" ? String((f as { code?: unknown }).code) : String(f)))
       const unknown = Array.isArray(r.unknown_fields) ? (r.unknown_fields as string[]) : []
-      const misses = arm === "title" ? [] : [...c.fires.filter((x) => !codes.includes(x)).map((x) => `${x} did not fire`), ...c.quiet.filter((x) => codes.includes(x)).map((x) => `${x} fired`)]
+      const misses = arm === "title" ? [] : [...c.fires.filter((x) => !codes.includes(x)).map((x) => `${x} did not fire`), ...c.quiet.filter((x) => codes.includes(x)).map((x) => `${x} fired`), ...(c.notPass && r.verdict === "PASS" ? ["passed, must not"] : [])]
       rows.push({ id: c.id, arm, kind: c.kind, verdict: r.in_scope === false ? "OUT_OF_SCOPE" : (r.verdict as string) ?? null, risk: typeof r.risk_score === "number" ? r.risk_score : null, codes, unknown, expect_fires: c.fires, expect_quiet: c.quiet, met: misses.length === 0, misses })
       const last = rows[rows.length - 1]
       console.log(`${last.met ? "met " : "MISS"}  ${c.id.padEnd(20)} ${arm.padEnd(5)} ${String(last.verdict).padEnd(12)} risk ${String(last.risk).padEnd(4)} ${codes.join(",") || "-"}${unknown.length ? `  unknown:${unknown.join(",")}` : ""}${misses.length ? `  <- ${misses.join("; ")}` : ""}`)

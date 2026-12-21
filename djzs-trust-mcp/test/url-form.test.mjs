@@ -45,7 +45,7 @@ check(10, "battery: market line is the id; thesis is lead + three tagged lines",
 check(11, "battery: only the title arm carries the venue's question", !a.thesis.includes(fed.title) && t.thesis.includes(fed.title))
 const perp = composeIntent(CASES.find((c) => c.kind === "perp"))
 check(12, "battery: a perp names the Hyperliquid link and the coin", perp.market === "https://app.hyperliquid.xyz/trade/BTC" && perp.thesis.startsWith("Hyperliquid, BTC perp.\nMy trade: "))
-check(13, "every case states what it is built to fire or keep quiet, and why", CASES.every((c) => (c.fires.length || c.quiet.length) && c.why.length > 10))
+check(13, "every case states what it is built to fire or keep quiet, and why", CASES.every((c) => (c.fires.length || c.quiet.length || c.notPass) && c.why.length > 10))
 
 console.log(`\n${pass} passed, ${failures.length} failed`)
 if (failures.length) { for (const f of failures) console.log("  - " + f); process.exit(1) }
