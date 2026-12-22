@@ -1,4 +1,4 @@
-// DJZS_SENTINEL: discovery-surfaces.v1 host=mcp.djzs.ai routes=llms.txt,.well-known/x402.json,agent-card,root
+// DJZS_SENTINEL: discovery-surfaces.v1 host=mcp.djzs.ai routes=llms.txt,robots.txt,.well-known/x402.json,.well-known/x402,agent-card,root
 import { PERP_RESOURCE_URL, PERP_DESCRIPTION } from "./http-x402-bazaar.v2";
 //
 // discovery-surfaces.ts
@@ -110,7 +110,7 @@ The gate audits the internal logic of what you submitted. It does not predict wh
 
 ## Discovery
 
-- [x402 manifest](${HOST}/.well-known/x402.json): Machine-readable resource, price, and schema declaration.
+- [x402 manifest](${HOST}/.well-known/x402.json): Machine-readable resource, price, and schema declaration. The only copy: ${HOST}/.well-known/x402 serves the same document, and ${APEX}/.well-known/x402.json redirects here.
 - [Agent card](${HOST}/.well-known/agent-card.json): A2A-style capability descriptor.
 - [Terms of service](${TERMS_URL}): Binding on human and autonomous callers alike.
 
@@ -191,15 +191,23 @@ function perpResourceEntry(): unknown {
   };
 }
 
-// /.well-known/x402.json — host-local mirror, derived from route constants
+// /.well-known/x402.json (and the bare /.well-known/x402): THE manifest, derived from route constants
 // ------------------------------------------------------------------
-function wellKnownX402(): unknown {
+// One copy since 2026-12-19. djzs.ai used to serve its own hand-kept file at the same path. It drifted (last
+// edited 2026-09-09, no perp `data_sources` field) while this file's note said the two could not disagree. The
+// apex file is gone and both of its paths 308 here (site/_redirects). The bare path is the one the x402
+// well-known Internet-Draft names (draft-hawkins-x402-dns-discovery: individual, informational, not ratified):
+// the same document, so a client that follows the draft and one that reads the .json name get the same bytes.
+// test/x402-manifest.test.mjs holds all of it, including the input schemas against the 402 challenge's own
+// discovery declaration (field names and required sets), since those two are typed in separate places.
+export const MANIFEST_PATHS = ["/.well-known/x402.json", "/.well-known/x402"] as const;
+export function wellKnownX402(): unknown {
   const doc = {
     x402Version: 2,
     publisher: "DJZS AI, LLC",
     canonical: `${HOST}/.well-known/x402.json`,
     termsOfService: TERMS_URL,
-    lastUpdated: "2026-09-15",
+    lastUpdated: "2026-12-19",
     resources: [
       {
         type: "http",
@@ -267,10 +275,26 @@ function wellKnownX402(): unknown {
       },
     ],
     notes:
-      "Served from the resource host. The apex manifest at https://djzs.ai/.well-known/x402.json is the publisher-level copy; both are generated from the same route constants and cannot disagree with the live 402 challenge.",
+      `One copy. ${HOST}/.well-known/x402 serves this same document; ${APEX}/.well-known/x402.json and ${APEX}/.well-known/x402 redirect here (308). Price, pay-to, network, asset, resource URLs and descriptions are imported from the constants the live 402 challenge is built from; the input schemas carry the challenge's field names and required fields.`,
   };
   (doc.resources as unknown[]).push(perpResourceEntry());
   return doc;
+}
+
+// ------------------------------------------------------------------
+// /robots.txt: open to every crawler, on purpose. The paid routes answer GET and HEAD with their 402 offer
+// so an indexer can read the price and input schema without paying (the S1-S6 discovery fix, 2026-08-29),
+// and /mcp is what MCP registries probe. A Disallow on either would undo that for every crawler that obeys
+// robots.txt, which costs more than the 402s and stream timeouts a site auditor counts as errors. Those are
+// excluded in the auditor's own settings, not here.
+// ------------------------------------------------------------------
+export function robotsTxt(): string {
+  return `# ${HOST}: DJZS audit gate. Crawlers are welcome everywhere: the paid routes answer GET with
+# their x402 offer (price and input schema), so they can be read without paying.
+# Discovery: /llms.txt /.well-known/x402.json /.well-known/agent-card.json /openapi.json
+User-agent: *
+Allow: /
+`;
 }
 
 // ------------------------------------------------------------------
@@ -474,7 +498,10 @@ export function handleDiscoverySurfaces(request: Request): Response | null {
   if (path === "/llms.txt") {
     return text(llmsTxt(), "text/plain; charset=utf-8");
   }
-  if (path === "/.well-known/x402.json") {
+  if (path === "/robots.txt") {
+    return text(robotsTxt(), "text/plain; charset=utf-8");
+  }
+  if ((MANIFEST_PATHS as readonly string[]).includes(path)) {
     return json(wellKnownX402());
   }
   if (path === "/.well-known/agent-card.json" || path === "/.well-known/agent.json") {

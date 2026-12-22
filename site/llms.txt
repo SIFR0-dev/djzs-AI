@@ -128,7 +128,7 @@
 - MCP Registry: ai.djzs/trust-mcp (remote, streamable HTTP, https://mcp.djzs.ai/mcp)
 - A2A agent card: https://mcp.djzs.ai/.well-known/agent.json
 - OpenAPI for the paid HTTP routes: https://mcp.djzs.ai/openapi.json
-- x402 resources: https://djzs.ai/.well-known/x402.json
+- x402 resources: https://mcp.djzs.ai/.well-known/x402.json (the only copy; the same document is at https://mcp.djzs.ai/.well-known/x402)
 
 ## Contact
 
