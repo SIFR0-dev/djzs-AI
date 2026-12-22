@@ -157,7 +157,24 @@ const stubModel = (kind: "pm" | "perp"): ModelFn => async () => JSON.stringify({
   data_sources: { state: "present", value: "stub" }, oracle_source: { state: "present", value: "stub" }, confidence: { state: "unknown" },
 })
 
-type Row = { id: string; arm: "form" | "title"; kind: string; verdict: string | null; risk: number | null; codes: string[]; unknown: string[]; expect_fires: string[]; expect_quiet: string[]; met: boolean; misses: string[] }
+/** The probability_basis absent quotes in the raw model output: the sentence each reading called an unsourced odds claim. */
+export function probabilityQuotes(raw: unknown): string[] {
+  let samples: unknown = raw
+  try { if (typeof raw === "string") samples = JSON.parse(raw) } catch { return [] }
+  const out = new Set<string>()
+  for (const one of Array.isArray(samples) ? samples : [samples]) {
+    const t = typeof one === "string" ? one : JSON.stringify(one ?? null)
+    const i = t.indexOf("{"), j = t.lastIndexOf("}")
+    if (i < 0 || j <= i) continue
+    try {
+      const pb = (JSON.parse(t.slice(i, j + 1)) as Record<string, unknown>)?.probability_basis as Record<string, unknown> | undefined
+      if (pb && pb.state === "absent" && typeof pb.quote === "string") out.add(pb.quote)
+    } catch { /* an unparseable sample has no quote to report */ }
+  }
+  return [...out]
+}
+
+type Row = { id: string; arm: "form" | "title"; kind: string; verdict: string | null; risk: number | null; codes: string[]; unknown: string[]; m03_quotes: string[]; expect_fires: string[]; expect_quiet: string[]; met: boolean; misses: string[] }
 
 async function main() {
   const rows: Row[] = []
@@ -172,14 +189,16 @@ async function main() {
       const text = renderIntentText(intent)
       if (DRY) { console.log(`\n── ${c.id} [${arm}] ──\n${text}`); continue }
       const model = STUB ? stubModel(c.kind) : live
-      const { result } = c.kind === "perp" ? await runVerifyPerpTradeDetailed(text, model) : await runVerifyPmTradeDetailed(text, model)
+      const { result, raw } = c.kind === "perp" ? await runVerifyPerpTradeDetailed(text, model) : await runVerifyPmTradeDetailed(text, model)
       const r = result as unknown as Record<string, unknown>
       const codes = (Array.isArray(r.flags) ? r.flags : []).map((f) => (f && typeof f === "object" ? String((f as { code?: unknown }).code) : String(f)))
       const unknown = Array.isArray(r.unknown_fields) ? (r.unknown_fields as string[]) : []
       const misses = arm === "title" ? [] : [...c.fires.filter((x) => !codes.includes(x)).map((x) => `${x} did not fire`), ...c.quiet.filter((x) => codes.includes(x)).map((x) => `${x} fired`), ...(c.notPass && r.verdict === "PASS" ? ["passed, must not"] : [])]
-      rows.push({ id: c.id, arm, kind: c.kind, verdict: r.in_scope === false ? "OUT_OF_SCOPE" : (r.verdict as string) ?? null, risk: typeof r.risk_score === "number" ? r.risk_score : null, codes, unknown, expect_fires: c.fires, expect_quiet: c.quiet, met: misses.length === 0, misses })
+      const m03_quotes = probabilityQuotes(raw)
+      rows.push({ id: c.id, arm, kind: c.kind, m03_quotes, verdict: r.in_scope === false ? "OUT_OF_SCOPE" : (r.verdict as string) ?? null, risk: typeof r.risk_score === "number" ? r.risk_score : null, codes, unknown, expect_fires: c.fires, expect_quiet: c.quiet, met: misses.length === 0, misses })
       const last = rows[rows.length - 1]
       console.log(`${last.met ? "met " : "MISS"}  ${c.id.padEnd(20)} ${arm.padEnd(5)} ${String(last.verdict).padEnd(12)} risk ${String(last.risk).padEnd(4)} ${codes.join(",") || "-"}${unknown.length ? `  unknown:${unknown.join(",")}` : ""}${misses.length ? `  <- ${misses.join("; ")}` : ""}`)
+      if (codes.includes("DJZS-M03")) for (const q of m03_quotes) console.log(`        M03 quote: "${q}"`)
     }
   }
   if (DRY) return
