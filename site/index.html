@@ -75,6 +75,7 @@
   .demo .rule{margin:12px 0 0;padding:8px 12px;border-left:2px solid var(--wait);color:var(--text);font-size:16px}
   .demo .foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:16px 0 0}.demo .foot span{color:var(--muted);font-size:15px}
   .demo .btn{padding:8px 14px;min-height:40px;font-size:15px}
+  .demo .fold{display:none}
   .path{color:var(--muted);font-size:clamp(15.5px,1.8vw,20.5px);letter-spacing:.04em;margin:0 0 16px}.path::before{content:"// "}.path .p{color:var(--pass);font-weight:700}
   .cursor{display:inline-block;width:.5em;height:1.05em;background:var(--pass);vertical-align:text-bottom;margin-left:.15rem;animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
   h1{font-size:clamp(26px,6.6vw,46px);font-weight:800;letter-spacing:-.015em;margin:0;line-height:1.12;text-wrap:balance}h1 .l2{display:inline-block;text-wrap:balance}
@@ -194,6 +195,12 @@
     .verdict-meta{margin-left:0;flex-basis:100%}
     #run{width:100%}.controls .btn.ghost{flex:1 1 0}
     .exidea{padding:14px 16px}
+    /* the worked example, short on a phone: the trade, the verdict, the reasons, the fix. One button shows the rest. */
+    .demo{padding:14px 14px 16px;font-size:16px}.demo .story,.demo li{font-size:17px}.demo li{padding:3px 0}.demo .v{font-size:17px;line-height:1.35}
+    .demo:not([data-full]) .extra{display:none}
+    .demo:not([data-full]) .thesis q{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+    .demo .fold{display:block;font:inherit;font-size:15.5px;color:var(--pass);background:transparent;border:0;padding:8px 0;min-height:44px;cursor:pointer;text-align:left}
+    .demo .foot .btn{width:100%;letter-spacing:0;padding:8px}
     .keys{grid-template-columns:1fr}
     .claim{padding:14px 16px;grid-template-columns:30px 1fr;gap:0 10px}
   }
@@ -580,9 +587,16 @@ function showDemo(ex){
   const flags = b.flags_detail.map((f) => `<li><span class="tok">${f.severity === "CRITICAL" || f.severity === "HIGH" ? "!!" : "!"}</span><span>${esc((FLAG[f.name] && FLAG[f.name].name) || plain(f.code, f.name))}</span></li>`).join("");
   const open = flags ? "" : b.unknown_fields.map((u) => `<li><span class="tok">?</span><span>${esc((UNSETTLED[u] && UNSETTLED[u].name) || u.replace(/_/g, " "))}</span></li>`).join("");
   $("demo").dataset.state = st;
-  $("demo-body").innerHTML = `${ex.story ? `<p class="k">the narrative</p><p class="story">${esc(ex.story)}</p>` : ""}<p class="k">a thesis on it, ${ex.kind === "pm" ? "prediction market" : "perp trade"}</p><p class="cmd"><q>${esc(ex.thesis)}</q></p><p class="k">the check</p><p class="v"><span class="stamp">${esc(b.verdict)}</span><span>${esc(riskLine(b, ex.kind))}</span></p><ul>${flags || open}</ul>${next}<p class="k">${RISK_MEANS}</p>${ex.rule ? `<p class="rule">${esc(ex.rule)}</p>` : ""}<p class="foot"><button type="button" class="btn" id="demo-open">Edit this and check it yourself</button><span>A sample on a real market, checked ${esc(EX.checked)}.</span></p>`;
+  $("demo-body").innerHTML = `${ex.story ? `<p class="k extra">the narrative</p><p class="story extra">${esc(ex.story)}</p>` : ""}<p class="k">a thesis on it, ${ex.kind === "pm" ? "prediction market" : "perp trade"}</p><p class="cmd thesis"><q>${esc(ex.thesis)}</q></p><button type="button" class="fold" id="demo-fold"></button><p class="k">the check</p><p class="v"><span class="stamp">${esc(b.verdict)}</span><span>${esc(riskLine(b, ex.kind))}</span></p><ul>${flags || open}</ul>${next}<p class="k extra">${RISK_MEANS}</p>${ex.rule ? `<p class="rule extra">${esc(ex.rule)}</p>` : ""}<p class="foot"><button type="button" class="btn" id="demo-open">Edit this and check it yourself</button><span>A sample on a real market, checked ${esc(EX.checked)}.</span></p>`;
   markExample(ex.id);
   $("demo-open").addEventListener("click", () => loadExample(ex));
+  foldDemo("full" in $("demo").dataset);
+  $("demo-fold").addEventListener("click", () => foldDemo(!("full" in $("demo").dataset)));
+}
+// On a phone the sample opens short, its thesis cut to four lines. The choice holds while switching samples; wider screens always show it all.
+function foldDemo(full){
+  $("demo").toggleAttribute("data-full", full);
+  const b = $("demo-fold"); b.setAttribute("aria-expanded", String(full)); b.textContent = full ? "Show less" : "Read the full thesis and story";
 }
 function loadExample(ex, logId = "ex-log"){ putInBox(ex.kind, logId, "this example", () => fillExample(ex)); }
 function fillExample(ex){
