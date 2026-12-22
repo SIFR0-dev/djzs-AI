@@ -409,7 +409,7 @@ let viemMod = null;
 async function viem(){ if (!viemMod) viemMod = await import(VIEM); return viemMod; }
 
 const $ = (id) => document.getElementById(id);
-const state = { provider: null, address: null, kind: "pm", last: null, out: false, bracketsFor: null, starter: null, guided: null, drafts: { pm: null, perp: null } };
+const state = { provider: null, address: null, kind: "pm", last: null, out: false, busy: false, bracketsFor: null, starter: null, guided: null, drafts: { pm: null, perp: null } };
 // Starters read from the worker: prediction markets and perps trading today. Empty until loadMarkets() answers.
 const live = { pm: [], perp: [], ready: false };
 const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -479,6 +479,8 @@ function refresh(){
   const run = $("run");
   const blanks = blanksIn($("thesis").value).length;
   $("next-blank").hidden = blanks === 0 || $("thesis").hidden;
+  // One check at a time. Typing or changing trade type while it runs must not turn the button back on: a second press uses a second free check.
+  if (state.busy) { run.disabled = true; run.textContent = "Checking\u2026"; $("need").textContent = ""; return; }
   if (state.out) { run.disabled = true; run.textContent = "No free checks left today"; $("need").textContent = ""; return; }
   // The last check speaks for its own trade type: the other type's draft has not been checked.
   const last = state.last && state.last.kind === state.kind ? state.last : null;
@@ -648,7 +650,7 @@ $("run").addEventListener("click", async () => {
     return;
   }
   const kind = state.kind;
-  const btn = $("run"); btn.disabled = true;
+  state.busy = true; refresh();
   try {
     log("run-log", "Reading the thesis, then scoring it…");
     const r = await fetch(`${WORKER}/try/verdict`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, intent, anon: anonId() }) });
@@ -668,6 +670,7 @@ $("run").addEventListener("click", async () => {
   } catch (e) {
     log("run-log", e instanceof TypeError ? "Could not reach the check. Try again in a moment." : walletErr(e), "xx");
   } finally {
+    state.busy = false;
     refresh();
   }
 });
@@ -867,7 +870,7 @@ function renderVerdict(b, prev, ex){
   $("pay").disabled = false; log("pay-log", "");
   const ls = $("last-status");
   ls.innerHTML = ex ? `<span class="ok">EX</span><span class="v">Example loaded, with the answer the check gave it. Edit it and check it yourself, or press <b>Clear</b> and paste your own.</span>` : st === "refused" ? `<span class="dd">--</span><span class="v">Last check was skipped. Pick the right kind, or name the venue, then check again.</span>` : `<span class="dd">--</span><span class="v">Last check: <b>${esc(b.verdict)}</b>, reasoning risk ${esc(String(b.risk_score))}. Edit the thesis, then check again.</span>`;
-  ls.hidden = false;
+  ls.hidden = kind !== state.kind; // the answer can arrive after a change of trade type; it is not the other draft's last check
   scrollToEl($("out"));
   v.focus({ preventScroll: true });
 }
