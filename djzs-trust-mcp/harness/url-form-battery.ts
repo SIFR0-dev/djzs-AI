@@ -98,6 +98,16 @@ export const CASES: FormCase[] = [
     answers: ["YES at 41 cents. My odds: 55%, from my own model of the last 90 days of Deribit implied vol, read Dec 21.", "ETF inflows turned positive on Dec 19 (Farside).", "Two straight days of ETF outflows."],
     fires: ["DJZS-M01"], quiet: ["DJZS-M02", "DJZS-M03"],
     why: "pm-m01-bare-btc with the slug kept and 'before the end of the month' dropped. If M01 fires here, that phrase was doing the engaging." },
+  // ── Paired odds test (DJ's live check, 2026-12-22): same contract, terms and falsifier; only the odds sentence
+  // differs. A makes no probability claim and must not draw M03; B states an estimate and says it has no basis.
+  { id: "pm-odds-a-none", kind: "pm", venue: "kalshi", ref: "KXFEDDECISION-27JAN-H25",
+    answers: ["YES on a 25 bps hike at the January 27 meeting, at 85 cents. It settles on the rate the federalreserve.gov statement announces that day.", "The Fed's meeting calendar (federalreserve.gov, read Dec 22) puts the decision on January 27, inside the market's window.", "The Fed announces before January 27 that the meeting is cancelled or moved."],
+    fires: [], quiet: ["DJZS-M03"],
+    why: "Side and price only, no odds, certainty or edge claimed. Nothing claimed is nothing unsourced: M03 must stay quiet." },
+  { id: "pm-odds-b-bare", kind: "pm", venue: "kalshi", ref: "KXFEDDECISION-27JAN-H25",
+    answers: ["YES on a 25 bps hike at the January 27 meeting, at 85 cents. It settles on the rate the federalreserve.gov statement announces that day. My odds: 95%. I have no basis for that number.", "The Fed's meeting calendar (federalreserve.gov, read Dec 22) puts the decision on January 27, inside the market's window.", "The Fed announces before January 27 that the meeting is cancelled or moved."],
+    fires: ["DJZS-M03"], quiet: [],
+    why: "pm-odds-a-none plus an explicit estimate that says it has no basis. M03 must fire." },
   // ── M03: odds that are the market's own price, or unsourced ──
   { id: "pm-m03-price", kind: "pm", ...FED,
     answers: ["YES at 88 cents that the Fed holds at the January 27 meeting. My odds: 88%, which is what the market prices.", "December CPI came in at 0.2% (BLS, Dec 11).", "A January CPI print above 0.4% before January 27."],
