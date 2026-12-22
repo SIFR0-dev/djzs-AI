@@ -170,7 +170,7 @@ const row = (res, name) => res.rows.find((r) => r.name === name)
 console.log("1. the SAMPLE receipt still passes")
 reset()
 const ok = await recompute(SAMPLE)
-check("SAMPLE: PASS, it checks out", ok.state === "pass" && ok.stamp === "PASS" && /It checks out/.test(ok.title), `${ok.state} ${ok.stamp} ${ok.title}`)
+check("SAMPLE: MATCH, receipt verified", ok.state === "pass" && ok.stamp === "MATCH" && /Receipt verified/.test(ok.title), `${ok.state} ${ok.stamp} ${ok.title}`)
 check("SAMPLE: settlement, v2 binding, v1 binding and attestation are all PROVEN", ["The payment", "The thesis it was for", "The thesis it was for (older receipt)", "The public record"].every((nm) => row(ok, nm)?.chip === "PROVEN"), JSON.stringify(ok.rows))
 const okStruct = await structure(ok.ledger)
 check("SAMPLE: the ledger HTML is within the allow-list and carries real content", okStruct.problems.length === 0 && okStruct.count > 20, okStruct.problems.join("; "))
@@ -192,9 +192,9 @@ const renderText = (i) => typeof i === "string" ? i : Object.keys(i).sort().map(
 const MADE_UP = { side: "YES", thesis: "nothing in this text was ever audited or attested" } // no market: the EIP-712 recompute throws
 reset()
 const forged = await recompute({ ...SAMPLE, intent: MADE_UP, intent_sha256: await sha(renderText(MADE_UP)) })
-check("forged (unhashable intent, self-consistent sha256, real intent_hash/eas_uid/payment): NOT PASS", forged.state !== "pass" && forged.stamp !== "PASS", `${forged.state} ${forged.stamp}`)
+check("forged (unhashable intent, self-consistent sha256, real intent_hash/eas_uid/payment): NOT PASS", forged.state !== "pass" && forged.stamp !== "MATCH", `${forged.state} ${forged.stamp}`)
 check("…it reads WAIT: the v2 row is ERROR and the attestation row is UNBOUND, not PROVEN", forged.state === "wait" && row(forged, "The thesis it was for")?.chip === "ERROR" && row(forged, "The public record")?.chip === "UNBOUND", JSON.stringify(forged.rows))
-check("…the v1 row alone no longer makes it bound (it is PROVEN and the verdict is still not PASS)", row(forged, "The thesis it was for (older receipt)")?.chip === "PROVEN" && forged.stamp !== "PASS")
+check("…the v1 row alone no longer makes it bound (it is PROVEN and the verdict is still not PASS)", row(forged, "The thesis it was for (older receipt)")?.chip === "PROVEN" && forged.stamp !== "MATCH")
 
 const variants = [
   ["a string intent", { intent: "hello", intent_sha256: await sha("hello") }],
@@ -208,7 +208,7 @@ const variants = [
 for (const [label, patch] of variants) {
   reset()
   const r = await recompute({ ...SAMPLE, ...patch })
-  check(`forged: ${label}: NOT PASS (${r.stamp})`, r.state !== "pass" && r.stamp !== "PASS", JSON.stringify(r.rows))
+  check(`forged: ${label}: NOT PASS (${r.stamp})`, r.state !== "pass" && r.stamp !== "MATCH", JSON.stringify(r.rows))
 }
 reset()
 const contradicted = await recompute({ ...SAMPLE, intent: MADE_UP, intent_sha256: await sha(renderText(MADE_UP)), verdict: "FAIL" })
@@ -311,7 +311,7 @@ async function afterPass(receipt, before) {
   catch (e) { return { first, threw: e, state: el("#verdict").dataset.state, stamp: el("#vstamp").textContent, title: "", hidden: el("#verdict").hidden, button: { text: el("#run").textContent, disabled: el("#run").disabled }, ledger: el("#ledger").innerHTML, rows: [] } }
 }
 const hrefs = (r) => [...r.ledger.matchAll(/<a href="([^"]*)"/g)].map((m) => decode(m[1]))
-const settled = (r) => r.threw === null && r.state !== "pass" && r.stamp !== "PASS" && r.button.text === "Check this receipt" && r.button.disabled === false && r.ledger !== r.first.ledger
+const settled = (r) => r.threw === null && r.state !== "pass" && r.stamp !== "MATCH" && r.button.text === "Check this receipt" && r.button.disabled === false && r.ledger !== r.first.ledger
 const throwing = [
   ["a null receipt", "null", (r) => r.state === "fail" && /This is not a receipt/.test(r.title)],
   ["a number as the receipt", "5", (r) => r.state === "fail" && /This is not a receipt/.test(r.title)],
@@ -337,7 +337,7 @@ for (const [label, make, before, extra] of surrogate) {
   const r = await afterPass(make(), before)
   const s = await structure(r.ledger)
   check(`lone surrogate in ${label}: the row loses its link, the run completes (no abort row), never PASS-by-staleness`, r.threw === null && row(r, "The check stopped") === undefined && r.button.text === "Check this receipt" && r.button.disabled === false && r.ledger !== r.first.ledger && s.problems.length === 0 && extra(r), `${r.threw?.message ?? ""} ${r.state} ${JSON.stringify(r.rows)} ${hrefs(r).join(" ")}`)
-  if (label !== "pol_certificate.irys_id") check(`lone surrogate in ${label}: the receipt does not read PASS`, r.state !== "pass" && r.stamp !== "PASS", `${r.state} ${r.stamp}`)
+  if (label !== "pol_certificate.irys_id") check(`lone surrogate in ${label}: the receipt does not read PASS`, r.state !== "pass" && r.stamp !== "MATCH", `${r.state} ${r.stamp}`)
 }
 
 // F3: only a failure to HASH the intent is "unbound"; a malformed intent_hash on an intent that hashes is a mismatch
@@ -361,7 +361,7 @@ await new Promise((res) => setTimeout(res, 25))
 const mid = { hidden: el("#verdict").hidden, ledger: el("#ledger").innerHTML, disabled: el("#run").disabled, text: el("#run").textContent }
 release(); net.gate = null
 await inflight
-check("while a run is in flight the previous verdict is hidden, the ledger is the placeholder and the button reads Recomputing", mid.hidden === true && /Nothing checked yet/.test(mid.ledger) && mid.disabled === true && mid.text === "Checking…", JSON.stringify(mid).slice(0, 200))
+check("while a run is in flight the previous verdict is hidden, the ledger shows one progress message (never the idle one) and the button reads Checking", mid.hidden === true && /Checking 1 of 3/.test(mid.ledger) && !/Nothing checked yet/.test(mid.ledger) && mid.disabled === true && mid.text === "Checking…", JSON.stringify(mid).slice(0, 200))
 check("…and when the gated run completes the SAMPLE reads PASS again and the button is back", el("#verdict").dataset.state === "pass" && el("#verdict").hidden === false && el("#run").disabled === false && el("#run").textContent === "Check this receipt")
 
 // ── 6. the PASS ladder, one rung at a time (every way a rung can fail reads its exact state and chip) ──
@@ -550,6 +550,31 @@ check("X20 an attestation whose uid is not the one asked for: FAIL NOT FOUND", x
 reset(); net.irysError = "index down"
 const x21 = await recompute({ ...SAMPLE, pol_certificate: { irys_id: "Abc123" } })
 check("X21 Irys index unreachable: the certificate row is UNREACHABLE (WAIT), not NOT OURS", row(x21, "The permanent copy")?.chip === "UNREACHABLE" && row(x21, "The permanent copy")?.r === "wait", `${x21.state} ${JSON.stringify(x21.rows)}`)
+
+// X22 the receipt check and the thesis verdict are two answers. A genuine receipt for a FAIL is verified, and says FAIL on its own line.
+reset()
+{
+  const UID3 = "0x" + "a3".repeat(32)
+  net.attestations.set(UID3, attestation(UID3, encodeAtt(IH, "FAIL", 85, ["DJZS-M02"], "DJZS-PM-v1.0")))
+  const failReceipt = { ...SAMPLE, eas_uid: UID3, verdict: "FAIL", risk_score: 85, flags: ["DJZS-M02"] }
+  const x22 = await recompute(failReceipt), line = el("#vthesis")
+  check("X22a a verified receipt for a FAIL thesis: MATCH, Receipt verified, and the thesis line says FAIL", x22.state === "pass" && x22.stamp === "MATCH" && /Receipt verified/.test(x22.title) && line.hidden === false && /Verdict on the thesis: FAIL, reasoning risk 85\./.test(line.textContent), `${x22.state} ${x22.stamp} ${line.textContent}`)
+  const lie = await recompute({ ...failReceipt, verdict: "PASS" })
+  check("X22b the same receipt edited to say PASS: MISMATCH, and no thesis verdict is shown", lie.state === "fail" && lie.stamp === "MISMATCH" && line.hidden === true, `${lie.state} ${lie.stamp} ${line.hidden}`)
+  net.rpcError = "node down"
+  const down = await recompute(failReceipt)
+  check("X22c no node answers: UNPROVEN, Could not reach Base, and the thesis verdict is only what the receipt says", down.stamp === "UNPROVEN" && /Could not reach Base/.test(down.title) && /could not confirm/.test(line.textContent), `${down.stamp} ${down.title} ${line.textContent}`)
+  net.rpcError = null; net.txReceipts.clear()
+  const gone = await recompute(failReceipt)
+  check("X22d Base answers but has no such payment: a different title from an outage", gone.stamp === "UNPROVEN" && /Payment not found/.test(gone.title), `${gone.stamp} ${gone.title}`)
+  reset(); net.onlyMethod = "eth_call"; net.rpcError = "node down"
+  const attDown = await recompute(SAMPLE)
+  check("X22e the public record cannot be read: said as an outage, not as a missing record", /Could not read the public record/.test(attDown.title), attDown.title)
+  reset()
+  const odd = await recompute({ ...SAMPLE, eas_uid: undefined, verdict: "<b>PASS</b>" })
+  check("X22f a verdict that is not PASS, WAIT or FAIL is never echoed on the thesis line", odd.state !== "pass" && line.hidden === true)
+}
+check("every network call carries a time limit, so a silent node cannot hang the page", (script.match(/await fetch\(/g) ?? []).length === (script.match(/signal:AbortSignal\.timeout\(NET_MS\)/g) ?? []).length)
 
 globalThis.location.hash = ""
 

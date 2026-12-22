@@ -88,6 +88,10 @@ for (const ex of examples) {
 // Site copy rule (2026-09-15): no em dash anywhere on the page, the sample text included.
 check(30, "no em dash on the home page", !html.includes("—"))
 
+// The sample card folds on a phone. The line that says the score is not a price forecast stays out of the fold (`extra`).
+check(31, "the score note is on the sample card and never folded away on a phone",
+  /const RISK_MEANS = "[^"]*not a price forecast/.test(html) && html.includes('<p class="k">${RISK_MEANS}</p>'))
+
 // A warning, not a failure: past `closes` the page stops offering the examples, which is honest, and a red
 // build on that day would block unrelated work. It prints on every run until new ones are recorded.
 const today = new Date().toISOString().slice(0, 10)

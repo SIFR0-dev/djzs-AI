@@ -77,6 +77,7 @@
   details.more{margin:44px 0 0}details.more summary{font-size:14px}
   footer{margin-top:52px;font-size:13px;line-height:1.6}footer nav{display:flex;flex-wrap:wrap;gap:6px 20px;margin:12px 0}footer .how{margin:0}
   footer .sig{margin:10px 0 0}footer .sig b{color:var(--pass)}
+  .vthesis{margin:0;padding:12px 18px 16px;border-top:1px solid var(--rule);font-size:14.5px;color:var(--text)}
   @media (max-width:560px){#run{width:100%}}</style>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DJZS">
@@ -122,9 +123,10 @@
     </div>
   </div>
 
-  <div class="verdict" id="verdict" data-state="idle" hidden>
+  <div class="verdict" id="verdict" data-state="idle" role="status" hidden>
     <div class="verdict-head"><span class="stamp" id="vstamp">·</span><span class="verdict-title" id="vtitle"></span></div>
     <p class="verdict-note" id="vnote"></p>
+    <p class="vthesis" id="vthesis" hidden></p>
   </div>
   <div class="ledger" id="ledger"><div class="empty">Nothing checked yet. Paste a receipt, or load a real one, then press the button.</div></div>
 
@@ -190,13 +192,15 @@ const RPCS=["https://base.llamarpc.com","https://base-rpc.publicnode.com","https
 // key, read off items the Worker has already signed; see
 // djzs-trust-mcp/src/corrections.ts. Mirrored here so this page needs nothing
 // from DJZS at run time except the public Irys index.
+// A node that accepts the connection and never answers must not hang the check: each call gives up after this long.
+const NET_MS=5000;
 const IRYS_GQL="https://uploader.irys.xyz/graphql";
 const DJZS_IRYS_SIGNER="0xcf2d8ef4dea0ef8957b0f4d4a6fbfc2aeaf990cd";
 // The correction register, mirrored from djzs-trust-mcp/src/corrections.ts.
 const CORRECTIONS=[{id:"DJZS-CORR-001",corrects_irys_id:"7tNyZtffqCerZ9CdoQJTFMcrdjbRi3B9KbstAGe3G1br",anchored_irys_id:"Dr6UVXJbpyK8PVp8MU6tFjihA4goaEJ9MUVdw3q4CvFH",
   known_strays:[{irys_id:"8Kqfic6PVkUUVhEEBppGTzcpr2sZCkbDjventu3W1Fvk",signer:"0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
     note:"Carries 001's text and tags. Signed by the public test key 0x1111...11, not by DJZS. Created 2026-09-13 while testing the anchoring harness. NOT a DJZS record."}]}];
-async function irysSigner(id){try{const r=await fetch(IRYS_GQL,{method:"POST",headers:{"content-type":"application/json"},
+async function irysSigner(id){try{const r=await fetch(IRYS_GQL,{method:"POST",signal:AbortSignal.timeout(NET_MS),headers:{"content-type":"application/json"},
     body:JSON.stringify({query:"query($ids:[String!]!){transactions(ids:$ids){edges{node{id address}}}}",variables:{ids:[id]}})});
   if(!r.ok)return{err:"Irys index HTTP "+r.status};const j=await r.json();
   const a=j?.data?.transactions?.edges?.[0]?.node?.address;return a?{signer:a.toLowerCase()}:{err:"not found in the Irys index"}}
@@ -237,11 +241,12 @@ const safeHref=u=>HREF_OK.test(String(u))?String(u):"#";
 // A link exists only if its tail encodes. encodeURIComponent throws on a lone UTF-16 surrogate and String() throws on an object with a hostile
 // toString; either must cost the row its link, never the whole run.
 const lnk=(label,base,x)=>{try{return[label,base+encodeURIComponent(String(x))]}catch{return undefined}};
-$("#load").onclick=()=>{ta.value=JSON.stringify(SAMPLE,null,2)}; $("#clear").onclick=()=>{ta.value="";$("#verdict").hidden=true;empty()}; $("#run").onclick=run;
+$("#load").onclick=()=>{ta.value=JSON.stringify(SAMPLE,null,2)}; $("#clear").onclick=()=>{ta.value="";$("#verdict").hidden=true;$("#vthesis").hidden=true;empty()}; $("#run").onclick=run;
 ta.value=JSON.stringify(SAMPLE,null,2);
 // The home page hands a fresh receipt over in the fragment (#r=<base64url JSON>); the fragment never reaches the server.
 (function fromFragment(){const m=/^#r=([A-Za-z0-9_-]+)$/.exec(location.hash||"");if(!m)return;try{const b64=m[1].replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-m[1].length%4)%4);const json=new TextDecoder().decode(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));JSON.parse(json);ta.value=json;history.replaceState(null,"",location.pathname);setTimeout(run,0)}catch{/* not a receipt: leave the sample */}})();
-function empty(){$("#ledger").innerHTML='<div class="empty">Nothing checked yet. Paste a receipt, or load a real one, then press the button.</div>'}
+const IDLE="Nothing checked yet. Paste a receipt, or load a real one, then press the button.";
+function empty(msg=IDLE){$("#ledger").innerHTML=`<div class="empty">${esc(msg)}</div>`}
 
 // BEGIN intent-mapping · test/verify-page.test.mjs runs THIS text against the Worker's toDJZSIntent; keep it free of page globals
 // THE ATTESTED RULESET CHOOSES THE MAPPING, never the body's keys (ruled 2026-10-21): DJZS-LF-* means the perp
@@ -267,24 +272,24 @@ function toDJZSIntent(pm,route){const c=x=>BigInt(Math.round((typeof x==="number
 // exact port of engine-adapter.ts renderIntentText, the v1 binding rule
 function renderIntentText(i){if(typeof i==="string")return i;if(!i||typeof i!=="object")return String(i);return Object.keys(i).sort().map(k=>{const v=i[k];const s=typeof v==="string"?v:(typeof v==="number"||typeof v==="boolean")?String(v):JSON.stringify(v);return `${k}: ${s}`}).join("\n")}
 async function sha256hex(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return"0x"+[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
-async function rpc(method,params){let last;for(const url of RPCS){try{const r=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});if(!r.ok){last=new Error(url+" HTTP "+r.status);continue}const j=await r.json();if(j.error){last=new Error(j.error.message);continue}return{result:j.result,node:url.replace("https://","")}}catch(e){last=e}}throw last||new Error("no reachable Base node")}
+async function rpc(method,params){let last;for(const url of RPCS){try{const r=await fetch(url,{method:"POST",signal:AbortSignal.timeout(NET_MS),headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});if(!r.ok){last=new Error(url+" HTTP "+r.status);continue}const j=await r.json();if(j.error){last=new Error(j.error.message);continue}return{result:j.result,node:url.replace("https://","")}}catch(e){last=e}}throw last||new Error("no reachable Base node")}
 
 // run() never leaves a previous verdict on screen and never leaves the button stuck. The old verdict and ledger are cleared on entry, any
 // throw ends as an explicit WAIT ("unproven") that keeps the rows gathered so far, and the button is re-enabled whatever happens.
 async function run(){
   const btn=$("#run");btn.disabled=true;btn.textContent="Checking…";
-  $("#verdict").hidden=true;empty();
+  $("#verdict").hidden=true;$("#vthesis").hidden=true;empty("Checking 1 of 3: looking up the payment on Base…");
   const C=[];
   try{await runChecks(C)}
   catch(e){let m;try{m=String(e&&e.message||e)}catch{m="unprintable error"}
     const aborted={r:"wait",tok:"WAIT",name:"The check stopped",chip:"UNPROVEN",body:"The page hit an error while checking this receipt, so the remaining checks did not run. Nothing here is proven.",ev:m};
     C.push(aborted);try{render(C)}catch{render([aborted])}
-    setV("wait","WAIT","The check did not finish","The page hit an error part way through, so this receipt is not confirmed. Do not rely on it.","When it cannot tell, it says so.")}
+    setV("wait","UNPROVEN","The check did not finish","The page hit an error part way through, so this receipt is not confirmed. Do not rely on it.","When it cannot tell, it says so.")}
   finally{reset(btn)}
 }
 async function runChecks(C){
-  let r;try{r=JSON.parse(ta.value)}catch(e){setV("fail","FAIL","This is not a receipt","The text could not be read. Copy the whole receipt and paste it again.");render([{r:"fail",tok:"FAIL",name:"Reading the receipt",chip:"FAIL",body:e.message}]);return}
-  if(r===null||typeof r!=="object"){setV("fail","FAIL","This is not a receipt","The text is not a receipt. Copy the whole receipt and paste it again.");render([{r:"fail",tok:"FAIL",name:"Reading the receipt",chip:"FAIL",body:"A receipt is a JSON object."}]);return}
+  let r;try{r=JSON.parse(ta.value)}catch(e){setV("fail","UNREADABLE","This is not a receipt","The text could not be read. Copy the whole receipt and paste it again.");render([{r:"fail",tok:"FAIL",name:"Reading the receipt",chip:"FAIL",body:e.message}]);return}
+  if(r===null||typeof r!=="object"){setV("fail","UNREADABLE","This is not a receipt","The text is not a receipt. Copy the whole receipt and paste it again.");render([{r:"fail",tok:"FAIL",name:"Reading the receipt",chip:"FAIL",body:"A receipt is a JSON object."}]);return}
 
   // 1: settlement
   let settleOK=false;const tx=r?.payment_response?.transaction;
@@ -300,6 +305,7 @@ async function runChecks(C){
         ev:`status ${ok?"0x1 success":rc.status} · block ${parseInt(rc.blockNumber,16)} · node ${node}`+(x?`\nUSDC ${amt?.toFixed(2)} -> ${to}`:"\nno USDC Transfer log"),link:lnk("recompute on Basescan","https://basescan.org/tx/",tx)})}}
   catch(e){C.push({r:"wait",tok:"WAIT",name:"The payment",chip:"UNREACHABLE",body:"No Base node reachable from this browser.",ev:e.message,link:lnk("recompute on Basescan","https://basescan.org/tx/",tx)})}
 
+  empty("Checking 2 of 3: reading the verdict on the public record…");
   // 2a: the attestation is READ before the binding is computed, because its rulesetVersion chooses the mapping.
   let attRead=null,attRuleset=null;
   if(r.eas_uid){try{const data=encodeFunctionData({abi:EAS_ABI,functionName:"getAttestation",args:[r.eas_uid]});
@@ -358,6 +364,7 @@ async function runChecks(C){
           catch(e){C.push({r:"wait",tok:"WAIT",name:"The verdict rule on Base",chip:"UNREACHABLE",body:"Could not call the resolver from this browser.",ev:e.message})}}}}
     catch(e){C.push({r:"wait",tok:"WAIT",name:"The public record",chip:"UNREACHABLE",body:"Could not read EAS from this browser.",ev:e.message,link:lnk("view on EASScan","https://base.easscan.org/attestation/view/",r.eas_uid)})}
 
+  empty("Checking 3 of 3: checking who signed the permanent copies…");
   // 4: Irys provenance. Applies to the certificate this receipt names AND to
   // every registered correction: an item is ours only if the DJZS signer signed
   // it. Tags prove nothing; one item exists carrying a correction's exact tags
@@ -400,12 +407,20 @@ async function runChecks(C){
   // provenance failure on the certificate THIS receipt names does, and is
   // included via the Settlement/Attestation/binding trio plus the row itself.
   const prov=C.find(c=>c.name==="The permanent copy");const bR=C.filter(c=>c.name.startsWith("The thesis it was for"));const b={r:bR.some(c=>c.r==="fail")?"fail":bR.find(c=>c.name==="The thesis it was for")?.r==="pass"?"pass":"wait"}; // bound = the current (v2) row passed; the older-receipt (v1) row is a self-consistency check on the receipt and can never bind on its own
-  if(s?.r==="fail"||b?.r==="fail"||a?.r==="fail"||prov?.r==="fail")setV("fail","FAIL","This receipt does not match","At least one thing the receipt says is contradicted by what is on Base. Do not rely on it. The rows below show which.");
-  else if(s?.r==="pass"&&b?.r==="pass"&&a?.r==="pass")setV("pass","PASS","It checks out","The payment is on Base. The receipt is for exactly this thesis. The verdict is on the public record under the payer's address. All three were read without asking DJZS.","Anyone who runs this gets the same answer.");
-  else if(s?.r==="pass"&&b?.r==="pass")setV("wait","WAIT","Not on the public record yet","The payment and the thesis both check out. The public record of the verdict is missing or could not be reached, so this page cannot confirm it.","When it cannot tell, it says so.");
-  else if(s?.r==="pass")setV("wait","WAIT","Cannot tie it to the thesis","The payment checks out, but the link to the thesis could not be recomputed from this receipt, so this page cannot say which thesis was checked. Older receipts end here; run the check again to get a current one.","When it cannot tell, it says so.");
-  else setV("wait","WAIT","Could not confirm the payment","This browser could not reach Base to look the payment up. Try again in a moment.","When it cannot tell, it says so.");
+  if(s?.r==="fail"||b?.r==="fail"||a?.r==="fail"||prov?.r==="fail")setV("fail","MISMATCH","This receipt does not match","At least one thing the receipt says is contradicted by what is on Base. Do not rely on it. The rows below show which.");
+  else if(s?.r==="pass"&&b?.r==="pass"&&a?.r==="pass")setV("pass","MATCH","Receipt verified","The payment is on Base. The receipt is for exactly this thesis. The verdict is on the public record under the payer's address. All three were read without asking DJZS.","Anyone who runs this gets the same answer.");
+  else if(s?.r==="pass"&&b?.r==="pass"&&a?.chip==="UNREACHABLE")setV("wait","UNPROVEN","Could not read the public record","The payment and the thesis both check out, but no Base node answered when this page asked for the verdict. That says nothing against the receipt. Wait a moment and check it again.","When it cannot tell, it says so.");
+  else if(s?.r==="pass"&&b?.r==="pass")setV("wait","UNPROVEN","Not on the public record yet","The payment and the thesis both check out. This receipt has no public record of the verdict, so this page cannot confirm the verdict.","When it cannot tell, it says so.");
+  else if(s?.r==="pass")setV("wait","UNPROVEN","Cannot tie it to the thesis","The payment checks out, but the link to the thesis could not be recomputed from this receipt, so this page cannot say which thesis was checked. Older receipts end here; run the check again to get a current one.","When it cannot tell, it says so.");
+  else if(s?.chip==="NOT FOUND")setV("wait","UNPROVEN","Payment not found","Base answered, but it has no transaction with this hash. If you paid in the last minute, wait and check again. Otherwise copy the whole receipt again.","When it cannot tell, it says so.");
+  else setV("wait","UNPROVEN","Could not reach Base","No Base node answered, so the payment could not be looked up. That says nothing against the receipt. Check your connection, then check it again.","When it cannot tell, it says so.");
+  thesisLine(r,$("#verdict").dataset.state);
 }
+// The thesis verdict is a different answer from the receipt check, so it gets its own line. A receipt for a FAIL can be verified.
+// Only the three known words are ever shown, as text; a receipt that is contradicted shows none.
+function thesisLine(r,st){const p=$("#vthesis"),v=["PASS","WAIT","FAIL"].includes(r.verdict)?r.verdict:null;p.hidden=!v||st==="fail";if(p.hidden)return;
+  p.textContent=st==="pass"?`Verdict on the thesis: ${v}${Number.isFinite(r.risk_score)?`, reasoning risk ${r.risk_score}`:""}. It is separate from the receipt check above: a receipt for a FAIL can be verified too.`
+    :`The receipt says the verdict on the thesis was ${v}. This page could not confirm that.`}
 function reset(b){b.disabled=false;b.textContent="Check this receipt"}
 function setV(st,stamp,title,note,coda){const v=$("#verdict");v.hidden=false;v.dataset.state=st;$("#vstamp").textContent=stamp;$("#vtitle").textContent=title;$("#vnote").innerHTML=esc(note)+(coda?`<span class="coda">${esc(coda)}</span>`:"")}
 function render(C){$("#ledger").innerHTML=C.map(c=>`<div class="claim" data-r="${esc(c.r)}"><span class="tok">${esc(c.tok)}</span><p class="claim-name">${esc(c.name)}<span class="chip">${esc(c.chip)}</span></p><div class="claim-body">${esc(c.body)}${c.ev?`<span class="ev">${esc(c.ev)}</span>`:""}${c.link?`<span class="ev"><a href="${esc(safeHref(c.link[1]))}" target="_blank" rel="noopener">${esc(c.link[0])} -></a></span>`:""}</div></div>`).join("")}

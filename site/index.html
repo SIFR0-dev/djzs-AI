@@ -46,13 +46,12 @@
   nav.site{display:flex;flex-wrap:wrap;gap:6px 26px;font-size:15px;text-transform:uppercase;letter-spacing:.12em}nav.site a{color:var(--muted);border-bottom:1px solid transparent;padding:6px 0}nav.site a:hover{color:var(--text);background:transparent;border-bottom-color:var(--pass)}
 
   /* hero */
-  .hero{padding:26px 0 0}
-  @media (min-width:980px){.hero{padding-top:30px}}
+  .hero{padding:18px 0 0}
   .hero h1 .l2{display:block}.hero h1 .cursor{width:.42em;height:.92em;margin-left:.28em;vertical-align:-.08em}
-  .hero .lede{max-width:none;margin-top:22px}
-  .trio{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:22px 0 0}.trio .stamp{font-size:clamp(22px,4.4vw,34px);border-width:2px;padding:.12em .62em;letter-spacing:.06em;min-width:4.4em;text-align:center}.trio i{font-style:normal;color:var(--muted);font-size:26px}
-  .free{margin:22px 0 0;font-size:clamp(17px,2vw,21px)}.free i{font-style:normal;color:var(--muted)}
-  .tx{margin:24px 0 0;border:0;border-top:1px solid var(--rule)}
+  .hero .path{font-size:15.5px;margin-bottom:8px}.hero h1{font-size:clamp(26px,5.4vw,40px)}.hero .lede{max-width:none;margin-top:10px}
+  .heroline{display:flex;flex-wrap:wrap;align-items:center;gap:10px 26px;margin:14px 0 0}
+  .trio{display:flex;align-items:center;gap:10px;margin:0}.trio .stamp{font-size:19px;border-width:2px;padding:.1em .55em;letter-spacing:.06em;text-align:center}.trio i{font-style:normal;color:var(--muted);font-size:18px}
+  .free{margin:0;font-size:17px}.free i{font-style:normal;color:var(--muted)}
   .sys{margin:0;font-size:16px;color:var(--muted);letter-spacing:.04em}.sys b[data-s="ok"]{color:var(--pass)}.sys b[data-s="down"]{color:var(--fail)}
   .brand .pr{font-weight:800}
   .next{display:grid;gap:22px;margin:34px 0 0}.next > *{min-width:0}
@@ -76,6 +75,7 @@
   .demo .rule{margin:12px 0 0;padding:8px 12px;border-left:2px solid var(--wait);color:var(--text);font-size:16px}
   .demo .foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:16px 0 0}.demo .foot span{color:var(--muted);font-size:15px}
   .demo .btn{padding:8px 14px;min-height:40px;font-size:15px}
+  .demo .fold{display:none}
   .path{color:var(--muted);font-size:clamp(15.5px,1.8vw,20.5px);letter-spacing:.04em;margin:0 0 16px}.path::before{content:"// "}.path .p{color:var(--pass);font-weight:700}
   .cursor{display:inline-block;width:.5em;height:1.05em;background:var(--pass);vertical-align:text-bottom;margin-left:.15rem;animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
   h1{font-size:clamp(26px,6.6vw,46px);font-weight:800;letter-spacing:-.015em;margin:0;line-height:1.12;text-wrap:balance}h1 .l2{display:inline-block;text-wrap:balance}
@@ -92,23 +92,25 @@
 
   /* the check */
   .label{color:var(--muted);font-size:15px;margin:0 0 8px;letter-spacing:.04em}.label::before{content:"// ";color:#3a3a3a}
-  section.step{margin:28px 0 0}
+  section.step{margin:20px 0 0}
   .panel{border:1px solid var(--rule);background:var(--panel);padding:16px 18px}
   .status{display:grid;grid-template-columns:44px 1fr;gap:10px;align-items:baseline;font-size:16px;margin:0 0 14px}.status .ok{color:var(--pass);font-weight:700}.status .xx{color:var(--fail);font-weight:700}.status .dd{color:var(--muted);font-weight:700}.status .v{color:var(--text);overflow-wrap:anywhere}.status b{font-weight:700}
   .btn{font-family:var(--mono);font-size:15px;font-weight:700;letter-spacing:.1em;cursor:pointer;text-transform:uppercase;background:transparent;color:var(--pass);border:1px solid var(--pass);border-radius:0;padding:10px 18px;min-height:44px}.btn:hover{background:var(--pass);color:var(--canvas)}
   .btn.ghost{color:var(--muted);border-color:var(--rule)}.btn.ghost:hover{background:transparent;color:var(--text);border-color:var(--muted)}
   .btn:disabled,.btn:disabled:hover{opacity:.45;cursor:not-allowed;background:transparent;color:var(--pass)}.btn.ghost:disabled:hover{color:var(--muted);border-color:var(--rule)}
-  .kind{display:flex;flex-wrap:wrap;margin:0 0 12px}.kind .btn{flex:1 1 180px;font-size:17px;min-height:48px;padding:10px 20px;border-color:var(--rule);color:var(--muted)}.kind .btn.on{border-color:var(--pass);color:var(--canvas);background:var(--pass)}.kind .btn:not(.on):hover{color:var(--text);background:transparent;border-color:var(--muted)}
+  .kind{display:flex;flex-wrap:wrap;margin:0 0 12px}.kind .btn{flex:1 1 180px;font-size:17px;min-height:48px;padding:10px 20px;border-color:var(--rule);color:var(--muted)}.kind .btn{display:flex;align-items:center;justify-content:center;text-align:center}.kind input{position:absolute;opacity:0;width:1px;height:1px;margin:0}.kind .btn:has(:focus-visible){outline:2px solid var(--pass);outline-offset:3px}.kind .btn.on{border-color:var(--pass);color:var(--canvas);background:var(--pass)}.kind .btn:not(.on):hover{color:var(--text);background:transparent;border-color:var(--muted)}
   .hint{color:var(--text);font-size:18px;margin:0 0 12px;max-width:74ch}
   .starts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 16px;font-size:16px;color:var(--muted)}.starts span{margin-right:2px}
   .chip{font:inherit;font-size:15.5px;color:var(--pass);background:transparent;border:1px solid var(--pass);padding:6px 12px;min-height:36px;cursor:pointer;text-align:left}.chip:hover{background:var(--pass);color:var(--canvas)}
-  .need{font-size:15.5px;color:var(--muted)}
+  .need{font-size:15.5px;color:var(--muted)}.as{font-size:15.5px;color:var(--muted);margin-left:auto}.as b{color:var(--text)}@media (max-width:560px){.as{margin-left:0;flex-basis:100%}}
+  #kind-hint{max-width:none;margin-top:16px;padding-top:14px;border-top:1px solid var(--rule)}.starts{margin-bottom:0}.chip{overflow-wrap:anywhere;max-width:100%}
+  .ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;color:var(--text)}
   .starts[data-pending]{visibility:hidden}.chip .vn{color:var(--muted);font-size:15px;margin-left:8px}.chip:hover .vn,.chip:hover .c-pass,.chip:hover .c-fail{color:var(--canvas)}
   .demo .more{color:var(--pass);font-size:15.5px}
   .flabel{display:block;font-size:16px;color:var(--text);margin:0 0 6px}
   details.needs{margin:-4px 0 12px;font-size:17px}details.needs summary{cursor:pointer;color:var(--pass);font-size:15.5px;width:max-content;max-width:100%}details.needs summary:hover{color:var(--text)}
   details.needs ul{margin:8px 0 0;padding:0 0 0 18px;color:var(--text);max-width:74ch}details.needs li{margin:4px 0}details.needs li::marker{color:var(--pass)}
-  textarea{display:block;width:100%;background:var(--well);color:var(--text);border:1px solid var(--rule);border-radius:0;padding:12px 14px;font-family:var(--mono);font-size:19px;line-height:1.5;min-height:180px;resize:vertical}@media (max-width:560px){textarea{min-height:250px}}textarea:focus{outline:none;border-color:var(--pass)}textarea::placeholder{color:#6b6b6b}
+  textarea{display:block;width:100%;background:var(--well);color:var(--text);border:1px solid var(--rule);border-radius:0;padding:12px 14px;font-family:var(--mono);font-size:19px;line-height:1.5;min-height:142px;resize:vertical}@media (max-width:560px){textarea{min-height:250px}}textarea:focus{outline:none;border-color:var(--pass)}textarea::placeholder{color:#6b6b6b}
   .controls{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
   #run{font-size:18px;min-height:52px;padding:12px 30px;background:var(--pass);color:var(--canvas)}#run:hover{background:#7dffb0;border-color:#7dffb0}#run:disabled,#run:disabled:hover{background:transparent;color:var(--pass);border-color:var(--pass)}
   .log{margin:12px 0 0;font-size:17px;color:var(--muted);min-height:1.6em}.log .xx{color:var(--fail)}.log .ok{color:var(--pass)}
@@ -185,7 +187,7 @@
   @media (max-width:560px){
     .only-wide{display:none !important}.only-narrow{display:flex !important}
     header.top{padding:12px 0;gap:10px 14px}.brand{font-size:16px}nav.site{gap:4px 12px;font-size:15px;letter-spacing:.03em}
-    .hero{padding-top:18px}.hero .path{margin-bottom:8px}.hero .lede{margin-top:14px}.trio,.free{margin-top:14px}.free{font-size:15.5px}.trio{flex-wrap:nowrap;gap:8px}.trio .stamp{font-size:20px;min-width:0;padding:.14em .5em}.trio i{font-size:18px}.tx{margin-top:16px}.sys{display:none}
+    .hero{padding-top:18px}.free{font-size:15.5px}.sys{display:none}
     section.step{margin-top:14px}.hint{font-size:17px}
     .panel{padding:14px}
     .kind .btn{flex:1 1 0;min-width:0;font-size:15px;letter-spacing:.04em;padding:8px 6px}
@@ -193,9 +195,28 @@
     .verdict-meta{margin-left:0;flex-basis:100%}
     #run{width:100%}.controls .btn.ghost{flex:1 1 0}
     .exidea{padding:14px 16px}
+    /* the worked example, short on a phone: the trade, the verdict, the reasons, the fix, what the score means. One button shows the rest. */
+    .demo{padding:14px 14px 16px;font-size:16px}.demo .story,.demo li{font-size:17px}.demo li{padding:3px 0}.demo .v{font-size:17px;line-height:1.35}
+    .demo:not([data-full]) .extra{display:none}
+    .demo:not([data-full]) .thesis q{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+    .demo .fold{display:block;font:inherit;font-size:15.5px;color:var(--pass);background:transparent;border:0;padding:8px 0;min-height:44px;cursor:pointer;text-align:left}
+    .demo .foot .btn{width:100%;letter-spacing:0;padding:8px}
     .keys{grid-template-columns:1fr}
     .claim{padding:14px 16px;grid-template-columns:30px 1fr;gap:0 10px}
   }
+  /* a short laptop screen: keep the check button above the fold */
+  @media (min-width:760px) and (max-height:800px){header.top{padding:8px 0}.hero{padding-top:10px}.hero .path{display:none}.hero h1{font-size:30px}.hero .lede{margin-top:4px;font-size:18px}.heroline{margin-top:8px}section.step{margin-top:10px}#thesis{min-height:112px}}
+  /* the front door: paste a market link (2026-12-21) */
+  .paste{margin:0 0 14px;padding:0 0 12px;border-bottom:1px solid var(--rule)}
+  .paste-row{display:flex;flex-wrap:wrap;gap:10px}.paste-row input{flex:1 1 320px;min-width:0;font-family:var(--mono);font-size:18px;background:var(--well);color:var(--text);border:1px solid var(--rule);border-radius:0;padding:10px 12px;min-height:48px}.paste-row input:focus{outline:none;border-color:var(--pass)}
+  .paste .log{margin-top:8px}.paste .log:empty,#run-log:empty{margin:0;min-height:0}
+  .terms{margin:12px 0 0;border:1px solid var(--rule);background:var(--panel);padding:14px 16px}.terms .src{margin:0 0 8px;font-size:14.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.terms .tt{margin:0;font-size:19px;color:var(--text);font-weight:700}.terms .oc{color:var(--pass)}
+  .terms .facts{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:16px;color:var(--muted)}.terms .facts b{color:var(--text);font-weight:700}
+  .terms details{margin:10px 0 0}.terms summary{cursor:pointer;color:var(--text);font-size:16px}.terms .rules{white-space:pre-wrap;margin:8px 0 0;font-size:15.5px;color:var(--text);max-height:320px;overflow:auto;border-left:2px solid var(--rule);padding:4px 0 4px 12px}
+  .pick{margin:12px 0 0}.pick .say{margin:0 0 8px;font-size:16.5px;color:var(--text)}.pick .opts{display:flex;flex-wrap:wrap;gap:8px}.pick .chip .px{color:var(--muted);margin-left:8px;font-size:14.5px}.pick .chip:disabled{opacity:.45;cursor:default}.pick .chip:disabled:hover{background:transparent;color:var(--pass)}.pick .chip[aria-pressed="true"]{background:var(--pass);color:var(--canvas)}.pick .chip[aria-pressed="true"] .px{color:var(--canvas)}
+  .guided{margin:14px 0 0}.guided .q{display:block;width:100%;min-height:72px;font-size:17px;margin:0 0 4px}.guided .qh{margin:0 0 12px;font-size:15px;color:var(--muted)}
+  .guided .preview{margin:6px 0 0}.guided .preview summary{cursor:pointer;font-size:16px;color:var(--text)}.guided .preview pre{white-space:pre-wrap;font-family:var(--mono);font-size:15.5px;color:var(--text);margin:8px 0 0;border-left:2px solid var(--pass);padding:4px 0 4px 12px}
+  .paste .or{margin:10px 0 0;font-size:15.5px;color:var(--muted)}.paste .or a{color:var(--pass)}
 </style>
 </head>
 <body>
@@ -212,31 +233,57 @@
       <p class="path">AUDIT BEFORE ACT</p>
       <h1 id="h1">Trading the narrative?<span class="cursor" aria-hidden="true"></span> <span class="l2">Check your thesis before you trade it.</span></h1>
       <p class="lede">Narratives move markets. Stand on more than the story.</p>
+      <div class="heroline">
       <p class="trio" aria-label="The answer is PASS, WAIT or FAIL"><span class="stamp c-pass">PASS</span><i aria-hidden="true">-</i><span class="stamp c-wait">WAIT</span><i aria-hidden="true">-</i><span class="stamp c-fail">FAIL</span></p>
-      <p class="free"><b>Free</b> <i>- three checks a day -</i> no&nbsp;wallet</p>
-      <hr class="tx" aria-hidden="true">
+      <p class="free"><b>Free</b> <i>- three checks a day -</i> no&nbsp;wallet <i>-</i> <a href="#demo" id="see-example">See a worked example</a></p>
+      </div>
     </section>
 
     <section class="step" id="idea" aria-labelledby="s1">
       <p class="label" id="s1">your trade thesis</p>
       <div class="panel">
         <p class="status" id="last-status" hidden></p>
-        <div class="kind" role="group" aria-label="What are you checking?">
-          <button type="button" class="btn on" id="kind-pm" aria-pressed="true">Prediction market</button>
-          <button type="button" class="btn" id="kind-perp" aria-pressed="false">Perp or spot trade</button>
+        <div class="paste" id="paste">
+          <label class="flabel" for="mkt-url">Start from the market's link</label>
+          <div class="paste-row">
+            <input id="mkt-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Paste a Kalshi, Polymarket or Hyperliquid link">
+            <button type="button" class="btn" id="mkt-read">Read it</button>
+          </div>
+          <p class="log" id="mkt-log" role="status" aria-live="polite"></p>
+          <div class="terms" id="terms" hidden></div>
+          <div class="pick" id="pick" hidden></div>
+          <div class="guided" id="guided" hidden>
+            <label class="flabel" for="q1" id="q1-label">Your call</label>
+            <textarea class="q" id="q1" rows="2" spellcheck="true"></textarea>
+            <p class="qh" id="q1-help"></p>
+            <label class="flabel" for="q2" id="q2-label">Your evidence</label>
+            <textarea class="q" id="q2" rows="2" spellcheck="true"></textarea>
+            <p class="qh" id="q2-help"></p>
+            <label class="flabel" for="q3" id="q3-label">What would prove you wrong</label>
+            <textarea class="q" id="q3" rows="2" spellcheck="true"></textarea>
+            <p class="qh" id="q3-help"></p>
+            <details class="preview"><summary>What will be checked</summary><pre id="composed"></pre></details>
+          </div>
+          <p class="or" id="or-line">Or write the whole thesis yourself below.</p>
         </div>
-        <p class="hint" id="kind-hint">The headline is not the market's rule. Name the venue and the question.</p>
-        <details class="needs" id="needs"><summary>What a complete thesis includes</summary><ul id="needs-list"><li>The market's own terms: the question, the date it settles, and the source that settles it.</li><li>Your odds and where they come from: the number, a source someone else can check (a dataset, an official source or your own math), and the date you read it.</li><li>What would prove you wrong: the specific event, before the market settles.</li><li>Why the market is wrong. &ldquo;Everyone agrees&rdquo; is not a reason. This one is advice; it never changes the verdict.</li></ul></details>
-        <p class="starts" id="starts" data-pending><span id="starts-say">No thesis yet? Start from a narrative in the news:</span><button type="button" class="chip" data-start="dip">BTC slide</button><button type="button" class="chip" data-start="headline">CPI print</button><button type="button" class="chip" data-start="bubble">AI trade</button></p>
+        <div class="kind" role="radiogroup" aria-label="What are you checking?">
+          <label class="btn on"><input type="radio" name="kind" id="kind-pm" value="pm" autocomplete="off" checked>Prediction market</label>
+          <label class="btn"><input type="radio" name="kind" id="kind-perp" value="perp" autocomplete="off">Perp or spot trade</label>
+        </div>
         <label class="flabel" for="thesis" id="thesis-label">Your thesis</label>
-        <textarea id="thesis" rows="6" spellcheck="true" placeholder="Kalshi, [the market question]. It settles on [date] by [source]. I am buying [YES or NO] at [price]. [Your source] puts it at [number] as of [date]. I am wrong if [specific event] happens before it settles."></textarea>
+        <textarea id="thesis" rows="4" aria-describedby="kind-hint" spellcheck="true" placeholder="Kalshi, [the market question]. It settles on [date] by [source]. I am buying [YES or NO] at [price]. [Your source] puts it at [number] as of [date]. I am wrong if [specific event] happens before it settles."></textarea>
         <div class="controls">
           <button type="button" class="btn" id="run" disabled>Check it</button>
           <button type="button" class="btn ghost" id="clear">Clear</button>
+          <button type="button" class="btn ghost" id="next-blank" hidden>Next blank</button>
           <span class="need" id="need" aria-live="polite"></span>
+          <span class="as">Checking as: <b id="as-kind">Prediction market</b></span>
         </div>
         <p class="log" id="run-log" role="status" aria-live="polite"></p>
         <p class="quota" id="quota">Three free checks a day</p>
+        <p class="hint" id="kind-hint">The headline is not the market's rule. Name the venue and the question.</p>
+        <details class="needs" id="needs"><summary>What a complete thesis includes</summary><ul id="needs-list"><li>The market's own terms: the question, the date it settles, and the source that settles it.</li><li>Your odds and where they come from: the number, a source someone else can check (a dataset, an official source or your own math), and the date you read it.</li><li>What would prove you wrong: the specific event, before the market settles.</li><li>Why the market is wrong. &ldquo;Everyone agrees&rdquo; is not a reason. This one is advice; it never changes the verdict.</li></ul></details>
+        <p class="starts" id="starts" data-pending><span id="starts-say">No thesis yet? Start from a narrative in the news:</span><button type="button" class="chip" data-start="dip">BTC breakdown</button><button type="button" class="chip" data-start="headline">January hike</button><button type="button" class="chip" data-start="bubble">AI selloff</button></p>
       </div>
     </section>
 
@@ -281,9 +328,9 @@
         <p class="label" id="demo-label">three narratives in the news, one thesis on each, checked</p>
         <div class="exrow" id="scan-row" role="group" aria-label="Narratives from the Daily Narrative Scan" hidden></div>
         <div class="exrow" id="ex-row" role="group" aria-label="Sample theses from the news">
-          <button type="button" class="btn" data-ex="dip" aria-pressed="false">Chasing the drop</button>
+          <button type="button" class="btn" data-ex="dip" aria-pressed="false">Chasing the breakdown</button>
           <button type="button" class="btn" data-ex="headline" aria-pressed="false">Betting the headline</button>
-          <button type="button" class="btn" data-ex="bubble" aria-pressed="false">Buying the rally</button>
+          <button type="button" class="btn" data-ex="bubble" aria-pressed="false">Buying the selloff</button>
         </div>
         <div id="demo-body"></div>
         <p class="log" id="ex-log" role="status" aria-live="polite"></p>
@@ -337,12 +384,12 @@
      After `closes` (a UTC day) the page stops offering them. -->
 <script type="application/json" id="examples-data">
 {
-  "checked": "2026-12-21",
-  "closes": "2027-01-04",
+  "checked": "2026-12-11",
+  "closes": "2026-12-25",
   "examples": [
-    {"id": "dip", "kind": "perp", "where": "Hyperliquid BTC perp", "story": "Bitcoin fell from $47,383 to $45,900 within an hour on Sunday, and US spot Bitcoin ETFs had about $902 million in net outflows last week. The story: a coin that breaks down like this keeps falling.", "thesis": "Hyperliquid, BTC perp. Chasing the drop, short 5x with $2,000 at the Hyperliquid mark price, near $45,300. Bitcoin fell from $47,383 to $45,900 within an hour on Sunday, Dec. 20, and traded at $45,294 on Monday, down 2.45% in 24 hours. US spot Bitcoin ETFs had about $902 million in net outflows last week, and the Fear and Greed Index is at 14. A coin that breaks down like this keeps falling. I do not want to miss the move. No stop and no profit target, I will hold and see where it goes.", "body": {"kind": "perp", "verdict": "FAIL", "risk_score": 15, "flags": ["DJZS-X01", "unknown:confidence"], "flags_detail": [{"code": "DJZS-X01", "name": "EXECUTION_UNBOUND", "severity": "CRITICAL"}], "unknown_fields": ["confidence"], "verdict_hash": "0x294aa3dcb775e34f8611692e51822d080c0363498c797abbc5a4c4a54fe921b0", "intent_sha256": "0x153f7b886b437c18bb3d14c5d4118c69472a83f518b34808009b31f94c394019", "intent_hash": null, "ruleset": "DJZS-LF-v1.3"}},
-    {"id": "headline", "kind": "pm", "where": "Kalshi, CPI YoY in December (KXCPIYOY-26DEC)", "story": "The last CPI print was 3.7%, core PCE inflation is expected to reach 3.4% on Wednesday, and YES on above 3.3% for December is at 48 cents. The story: inflation is the headline everywhere, so the December number comes in hot.", "url": "https://kalshi.com/markets/kxcpiyoy/inflation/kxcpiyoy-26dec", "rule": "Kalshi's rule for this market: each strike pays $1 if the year-over-year CPI figure for December 2026, as first published by the Bureau of Labor Statistics and taken to one decimal, is higher than the strike. The BLS publishes it on Wednesday, January 13, 2027, at 8:30 AM ET, and the market closes minutes before that.", "thesis": "Kalshi, CPI YoY in December. Buying YES on above 3.3% at 48 cents. The last CPI print was 3.7%. Core PCE inflation is expected to reach 3.4% for the 12 months through November, the highest since late 2023, when it comes out on Wednesday, December 23. Inflation is the headline everywhere, so the December number comes in hot and this pays. My odds are 80 in 100. I have no source for that number, it is how sure I feel. Nothing would change my mind before January 13. Going in big.", "body": {"kind": "pm", "verdict": "FAIL", "risk_score": 55, "flags": ["DJZS-M02", "DJZS-M03"], "flags_detail": [{"code": "DJZS-M02", "name": "FALSIFICATION_ABSENT", "severity": "CRITICAL"}, {"code": "DJZS-M03", "name": "PROBABILITY_UNSOURCED", "severity": "HIGH"}], "unknown_fields": [], "verdict_hash": "0xbb43c3a5dc3b28a65dd1087805213ba32def32868dc663ddeb057362f563a014", "intent_sha256": "0x0a0cfcc6c2cf980dec5b9ec0c7d8067d30d2939cea0d2b1db5cc5d3a792652ee", "intent_hash": null, "ruleset": "DJZS-PM-v1.0"}},
-    {"id": "bubble", "kind": "perp", "where": "QQQ, the fund that tracks the Nasdaq-100", "story": "The Nasdaq rose 7.7% over the last three sessions, its best three-day run since April 2025, and Anthropic joins the Nasdaq-100 on Monday. The story: everyone says the AI trade is back and the selloff is over.", "thesis": "Long QQQ at the open on Monday, 2x on margin, $5,000. The Nasdaq rose 7.7% over the last three sessions, its best three-day run since April 2025, and QQQ was at $680.74 before the open on Monday. Anthropic joins the Nasdaq-100 on Monday, and Nvidia is up before the open after the Senate passed an export controls package on Sunday. Everyone says the AI trade is back and the selloff is over, so tech keeps climbing into the new year. No stop, I am holding this through the first week of January.", "body": {"kind": "perp", "verdict": "FAIL", "risk_score": 15, "flags": ["DJZS-X01", "unknown:take_profit", "unknown:oracle_source", "unknown:confidence"], "flags_detail": [{"code": "DJZS-X01", "name": "EXECUTION_UNBOUND", "severity": "CRITICAL"}], "unknown_fields": ["take_profit", "oracle_source", "confidence"], "verdict_hash": "0x7f2af25c50e1225b95982b912b05db22f492dd89a4585115edf8445ba94e9542", "intent_sha256": "0xbe116005c8fc2c011c39c07592ce21eec926aa5296f6748ab9d168c8aaf25f75", "intent_hash": null, "ruleset": "DJZS-LF-v1.3"}}
+    {"id": "dip", "kind": "perp", "where": "Hyperliquid BTC perp", "story": "Bitcoin is down about 8% since the Fed raised rates on Wednesday, and the Fear and Greed Index is at 5 out of 100. The story: the bounce is over and this drop is just getting started.", "thesis": "Hyperliquid, BTC perp. Chasing the breakdown, short 5x with $2,000 at the Hyperliquid mark price, near $46,700. Bitcoin is down about 8% since the Fed raised rates on Wednesday, when it was $50,894, and the Fear and Greed Index is at 5 out of 100. The bounce is over and this drop is just getting started. I do not want to miss it. No stop and no profit target, I will ride it and see how it goes.", "body": {"kind": "perp", "verdict": "FAIL", "risk_score": 15, "flags": ["DJZS-X01", "unknown:confidence"], "flags_detail": [{"code": "DJZS-X01", "name": "EXECUTION_UNBOUND", "severity": "CRITICAL"}], "unknown_fields": ["confidence"], "verdict_hash": "0x294aa3dcb775e34f8611692e51822d080c0363498c797abbc5a4c4a54fe921b0", "intent_sha256": "0xa616e8e962c3261a365e929c9a919ed369a845f609a8b2b0595e43eebfec7df9", "intent_hash": null, "ruleset": "DJZS-LF-v1.3"}},
+    {"id": "headline", "kind": "pm", "where": "Kalshi KXFEDDECISION-27JAN-H25", "story": "The Fed raised rates a quarter point on Wednesday in a 12-0 vote and projected two more hikes in 2027, and YES on Hike 25bps is at 65 cents. The story: rate hikes are all anyone is talking about, so a January hike is as good as done.", "url": "https://kalshi.com/markets/kxfeddecision", "rule": "Kalshi's rule for this market: YES if the Federal Reserve does a hike of 25bps on January 27, 2027. The outcomes are mutually exclusive: a 50 basis point hike resolves Hike more than 25bps to Yes and Hike 25bps to No.", "thesis": "Kalshi, Fed decision in Jan 2027? Buying YES on Hike 25bps at 65 cents. The Fed raised rates a quarter point on Wednesday in a 12-0 vote and projected two more hikes in 2027. Rate hikes are all anyone is talking about, so a January hike is as good as done. My odds of a hike in January are 90 in 100. That number is just my feel. Loading up.", "body": {"kind": "pm", "verdict": "FAIL", "risk_score": 100, "flags": ["DJZS-M02", "DJZS-M01", "DJZS-M03", "DJZS-M04"], "flags_detail": [{"code": "DJZS-M02", "name": "FALSIFICATION_ABSENT", "severity": "CRITICAL"}, {"code": "DJZS-M01", "name": "NARRATIVE_RESOLUTION_GAP", "severity": "CRITICAL"}, {"code": "DJZS-M03", "name": "PROBABILITY_UNSOURCED", "severity": "HIGH"}, {"code": "DJZS-M04", "name": "CONSENSUS_NO_EDGE", "severity": "MEDIUM"}], "unknown_fields": [], "verdict_hash": "0xe3b9d790a5ed8375da25961867660e7af1036c14139d790aad1131e99eb923e8", "intent_sha256": "0xb362795b861c208873248111a9722f264832c90419f32cb6a14cf59f62861ba8", "intent_hash": null, "ruleset": "DJZS-PM-v1.0"}},
+    {"id": "bubble", "kind": "perp", "where": "QQQ, the fund that tracks the Nasdaq 100", "story": "The Nasdaq 100 fell 3.25% on Thursday to 25,980.12, a day after the Fed raised rates and projected two more hikes in 2027. The story: the AI trade always comes back and this selloff is a gift, so tech runs into year end.", "thesis": "Long QQQ at the open on Friday, 2x on margin, $5,000. The Nasdaq 100 fell 3.25% on Thursday to 25,980.12 and Nvidia fell 5.46%, a day after the Fed raised rates and projected two more hikes in 2027. The S&P 500 had its largest one-day drop since Nov. 20. The AI trade always comes back and this selloff is a gift, so tech runs into year end. No stop, I am holding this until the new year.", "body": {"kind": "perp", "verdict": "FAIL", "risk_score": 15, "flags": ["DJZS-X01", "unknown:take_profit", "unknown:oracle_source", "unknown:confidence"], "flags_detail": [{"code": "DJZS-X01", "name": "EXECUTION_UNBOUND", "severity": "CRITICAL"}], "unknown_fields": ["take_profit", "oracle_source", "confidence"], "verdict_hash": "0x7f2af25c50e1225b95982b912b05db22f492dd89a4585115edf8445ba94e9542", "intent_sha256": "0x2e3d1802db3b2ed3aa0f50dd2bc2fc655d750a2e7d9d9db5b1e98efbc565b4a8", "intent_hash": null, "ruleset": "DJZS-LF-v1.3"}}
   ]
 }
 </script>
@@ -362,7 +409,7 @@ let viemMod = null;
 async function viem(){ if (!viemMod) viemMod = await import(VIEM); return viemMod; }
 
 const $ = (id) => document.getElementById(id);
-const state = { provider: null, address: null, kind: "pm", last: null, out: false, bracketsFor: null, starter: null };
+const state = { provider: null, address: null, kind: "pm", last: null, out: false, busy: false, bracketsFor: null, starter: null, guided: null, drafts: { pm: null, perp: null } };
 // Starters read from the worker: prediction markets and perps trading today. Empty until loadMarkets() answers.
 const live = { pm: [], perp: [], ready: false };
 const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -418,7 +465,9 @@ for (const b of document.querySelectorAll("button.copy[data-copy]")) {
 }
 
 // ── the one field
-function currentIntent(){ return { thesis: $("thesis").value.trim() }; }
+// With a pasted link in use the intent also names the market (`market: <id or link>`), the same as typing it in.
+// The venue's terms are shown above the questions and are NOT copied into the thesis: the check grades what was written.
+function currentIntent(){ const thesis = $("thesis").value.trim(); return state.guided && state.guided.ref && state.guided.on ? { market: state.guided.ref, thesis } : { thesis }; }
 function intentValid(intent){ return intent.thesis.length >= 40; }
 // 00:00 UTC in the reader's own clock, so "resets" means something without a time-zone sum.
 const RESET_LOCAL = (() => { try { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch { return ""; } })();
@@ -428,36 +477,85 @@ function fitBox(){ const t = $("thesis"); t.style.height = "auto"; if (t.value) 
 function refresh(){
   fitBox();
   const run = $("run");
+  const blanks = blanksIn($("thesis").value).length;
+  $("next-blank").hidden = blanks === 0 || $("thesis").hidden;
+  // One check at a time. Typing or changing trade type while it runs must not turn the button back on: a second press uses a second free check.
+  if (state.busy) { run.disabled = true; run.textContent = "Checking\u2026"; $("need").textContent = ""; return; }
   if (state.out) { run.disabled = true; run.textContent = "No free checks left today"; $("need").textContent = ""; return; }
-  run.textContent = !state.last ? "Check it" : (state.last.example && $("thesis").value.trim() === state.last.example.thesis) ? "Check it live" : "Check again";
+  // The last check speaks for its own trade type: the other type's draft has not been checked.
+  const last = state.last && state.last.kind === state.kind ? state.last : null;
+  run.textContent = !last ? "Check it" : (last.example && $("thesis").value.trim() === last.example.thesis) ? "Check it live" : "Check again";
   const n = currentIntent().thesis.length;
   run.disabled = n < 40;
-  $("need").textContent = n === 0 ? "" : n < 40 ? `${40 - n} more characters and it can be checked` : "";
+  $("need").textContent = n === 0 ? "" : n < 40 ? `${40 - n} more characters and it can be checked` : blanks ? `${blanks} ${blanks === 1 ? "blank" : "blanks"} left to fill` : "";
 }
+// A blank is a starter's [bracketed prompt]. Next blank selects the one after the cursor, so typing replaces it.
+function blanksIn(t){ return [...t.matchAll(/\[[^\]\n]{1,80}\]/g)]; }
+function nextBlank(from){
+  const t = $("thesis"), all = blanksIn(t.value); if (!all.length) return;
+  const b = all.find((m) => m.index >= from) ?? all[0];
+  t.focus(); t.setSelectionRange(b.index, b.index + b[0].length);
+}
+$("next-blank").addEventListener("click", () => nextBlank($("thesis").selectionEnd));
 $("thesis").addEventListener("input", refresh);
 $("thesis").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !$("run").disabled) { e.preventDefault(); $("run").click(); } });
-$("clear").addEventListener("click", () => { $("thesis").value = ""; state.starter = null; dropExample(); log("ex-log", ""); log("run-log", ""); refresh(); $("thesis").focus(); });
-$("edit-link").addEventListener("click", (e) => { e.preventDefault(); scrollToEl($("idea")); $("thesis").focus({ preventScroll: true }); });
+// Clear empties the draft on screen. The other trade type's draft is not touched.
+$("clear").addEventListener("click", () => { guidedOff(true); $("thesis").value = ""; state.starter = null; state.bracketsFor = null; dropExample(); log("ex-log", ""); log("run-log", ""); refresh(); $("thesis").focus(); });
+$("edit-link").addEventListener("click", (e) => { e.preventDefault(); if (state.last) setKind(state.last.kind); scrollToEl($("idea")); (state.guided && state.guided.on ? $("q1") : $("thesis")).focus({ preventScroll: true }); });
 const KIND = {
   pm: { needs: ["The market's own terms: the question, the date it settles, and the source that settles it.", "Your odds and where they come from: the number, a source someone else can check (a dataset, an official source or your own math), and the date you read it.", "What would prove you wrong: the specific event, before the market settles.", "Why the market is wrong. \u201CEveryone agrees\u201D is not a reason. This one is advice; it never changes the verdict."],
-        hint: "The headline is not the market's rule. Name the venue and the question.", label: "Your thesis", ph: "Kalshi, [the market question]. It settles on [date] by [source]. I am buying [YES or NO] at [price]. [Your source] puts it at [number] as of [date]. I am wrong if [specific event] happens before it settles." },
+        name: "Prediction market", hint: "The headline is not the market's rule. Name the venue and the question.", label: "Your thesis", ph: "Kalshi, [the market question]. It settles on [date] by [source]. I am buying [YES or NO] at [price]. [Your source] puts it at [number] as of [date]. I am wrong if [specific event] happens before it settles." },
   perp: { needs: ["The instrument, long or short, and your entry.", "Your stop, or the event that would prove you wrong.", "Your size and leverage.", "Why the price should move, in one sentence, with the data behind it and the date you read it. What other people are doing is not a reason."],
-        hint: "A narrative gets you in. Say when you are out. Name the instrument, long or short.", label: "Your thesis", ph: "[Venue], [instrument], [long or short] at [entry]. Stop at [price], target [price], size [amount], [n]x. The price should move because [reason], per [source] as of [date]. I am out if [event]." },
+        name: "Perp or spot trade", hint: "A narrative gets you in. Say when you are out. Name the instrument, long or short.", label: "Your thesis", ph: "[Venue], [instrument], [long or short] at [entry]. Stop at [price], target [price], size [amount], [n]x. The price should move because [reason], per [source] as of [date]. I am out if [event]." },
 };
+// ── one draft per trade type, kept in this page's memory only. Changing type puts the draft on screen away, link and
+// answers included, and brings back the other one. Nothing typed is dropped by a change of type.
+const FRONT = ["mkt-log", "terms", "pick"];
+const OR_LINE = "Or write the whole thesis yourself below.";
+function stashDraft(){
+  // A half-read link or an open Replace question is not worth keeping; the link itself is.
+  if ($("mkt-log").querySelector(".ask") || $("mkt-log").textContent.endsWith("\u2026")) log("mkt-log", "");
+  const parts = FRONT.map((id) => { const f = document.createDocumentFragment(); f.append(...$(id).childNodes); return { id, hidden: $(id).hidden, f }; });
+  return { text: $("thesis").value, starter: state.starter, bracketsFor: state.bracketsFor, guided: state.guided, url: $("mkt-url").value, answers: ["q1", "q2", "q3"].map((id) => $(id).value), parts };
+}
+function showDraft(d){
+  $("thesis").value = d ? d.text : ""; state.starter = d ? d.starter : null; state.bracketsFor = d ? d.bracketsFor : null;
+  state.guided = d ? d.guided : null; $("mkt-url").value = d ? d.url : "";
+  ["q1", "q2", "q3"].forEach((id, i) => { $(id).value = d ? d.answers[i] : ""; });
+  for (const id of FRONT) { const p = d && d.parts.find((x) => x.id === id); $(id).replaceChildren(...(p ? [p.f] : [])); $(id).hidden = p ? p.hidden : id !== "mkt-log"; }
+  showGuided();
+}
 function setKind(k){
-  // A starter the page put in the box belongs to the tab it was picked on. Changing tab removes it; typed text stays.
-  if (state.kind !== k && state.starter && $("thesis").value.trim() === state.starter) { $("thesis").value = ""; state.starter = null; }
-  state.kind = k;
-  for (const id of ["pm", "perp"]) { const on = id === k; $("kind-" + id).classList.toggle("on", on); $("kind-" + id).setAttribute("aria-pressed", String(on)); }
-  $("kind-hint").textContent = KIND[k].hint; $("thesis-label").textContent = KIND[k].label; $("thesis").placeholder = KIND[k].ph;
+  if (state.kind !== k) {
+    // An example's text belongs to the page, so it is not a draft: it leaves with its recorded answer. An edited one stays.
+    if (state.last && state.last.example) { if (isExampleText($("thesis").value.trim())) $("thesis").value = ""; dropExample(); }
+    state.drafts[state.kind] = stashDraft();
+    state.kind = k;
+    showDraft(state.drafts[k]); state.drafts[k] = null;
+    log("run-log", ""); log("ex-log", "");
+  }
+  for (const id of ["pm", "perp"]) { const on = id === k; $("kind-" + id).checked = on; $("kind-" + id).parentElement.classList.toggle("on", on); }
+  $("kind-hint").textContent = KIND[k].hint; $("thesis-label").textContent = KIND[k].label; $("thesis").placeholder = KIND[k].ph; $("as-kind").textContent = KIND[k].name;
   $("needs-list").innerHTML = KIND[k].needs.map((x) => `<li>${esc(x)}</li>`).join("");
+  $("last-status").hidden = !(state.last && state.last.kind === k);
   renderStarts();
-  // Switching kind away from a loaded example drops it. The person's own text is never cleared.
-  if (state.last && state.last.example && state.last.example.kind !== k) { if (isExampleText($("thesis").value.trim())) $("thesis").value = ""; dropExample(); }
   refresh();
 }
-$("kind-pm").addEventListener("click", () => setKind("pm"));
-$("kind-perp").addEventListener("click", () => setKind("perp"));
+for (const k of ["pm", "perp"]) $("kind-" + k).addEventListener("change", () => setKind(k));
+// Put something in the box of its own trade type. If the person's own words are there, ask first: Replace or Cancel.
+// Cancel leaves every draft as it was and returns to the type they came from.
+function putInBox(kind, logId, what, put){
+  const from = state.kind; setKind(kind);
+  const cur = $("thesis").value.trim();
+  if (replaceable(cur) || (state.guided && state.guided.on && !cur)) { log(logId, ""); put(); return; }
+  askReplace(logId, `Your own ${KIND[kind].name.toLowerCase()} text is in the box. Replace it with ${what}?`, put, () => setKind(from));
+}
+function askReplace(logId, question, yes, no){
+  $(logId).innerHTML = `<span class="ask"><span>${esc(question)}</span><button type="button" class="chip" data-a="yes">Replace</button><button type="button" class="chip" data-a="no">Cancel</button></span>`;
+  $(logId).querySelector('[data-a="yes"]').addEventListener("click", () => { log(logId, ""); yes(); });
+  $(logId).querySelector('[data-a="no"]').addEventListener("click", () => { log(logId, ""); no(); });
+  $(logId).querySelector('[data-a="no"]').focus();
+}
 // A link can open the perp check directly: djzs.ai/?kind=perp
 if (new URLSearchParams(location.search).get("kind") === "perp") setKind("perp");
 
@@ -479,28 +577,34 @@ function initExamples(){
   }
   $("demo").hidden = shown === 0;
   $("starts").hidden = shown === 0;
-  for (const c of document.querySelectorAll("#starts [data-start]")) { const ex = exampleList.find((e) => e.id === c.dataset.start); c.hidden = !ex; if (ex) c.addEventListener("click", () => { showDemo(ex); loadExample(ex); }); }
+  for (const c of document.querySelectorAll("#starts [data-start]")) { const ex = exampleList.find((e) => e.id === c.dataset.start); c.hidden = !ex; if (ex) c.addEventListener("click", () => { showDemo(ex); loadExample(ex, "run-log"); }); }
   if (shown) showDemo(exampleList.find((e) => e.id === "headline") ?? exampleList[0]);
 }
 // The hero prints the chosen sample as a terminal would: its recorded answer, nothing added. Switching calls nothing.
 function showDemo(ex){
   demoMode("samples");
   const b = ex.body, st = b.verdict === "PASS" ? "pass" : b.verdict === "WAIT" ? "wait" : "fail";
-  const title = { pass: "Nothing failed", wait: "Not enough to judge", fail: "Do not place this" }[st];
+  const lead = leadFlag(b.flags_detail);
+  const next = st === "fail" && lead && FLAG[lead.name] ? `<p class="k">start here</p><p class="story">${esc(FLAG[lead.name].fix)}</p>` : "";
   const flags = b.flags_detail.map((f) => `<li><span class="tok">${f.severity === "CRITICAL" || f.severity === "HIGH" ? "!!" : "!"}</span><span>${esc((FLAG[f.name] && FLAG[f.name].name) || plain(f.code, f.name))}</span></li>`).join("");
   const open = flags ? "" : b.unknown_fields.map((u) => `<li><span class="tok">?</span><span>${esc((UNSETTLED[u] && UNSETTLED[u].name) || u.replace(/_/g, " "))}</span></li>`).join("");
   $("demo").dataset.state = st;
-  $("demo-body").innerHTML = `${ex.story ? `<p class="k">the narrative</p><p class="story">${esc(ex.story)}</p>` : ""}<p class="k">a thesis on it, ${ex.kind === "pm" ? "prediction market" : "perp trade"}</p><p class="cmd"><q>${esc(ex.thesis)}</q></p><p class="k">the check</p><p class="v"><span class="stamp">${esc(b.verdict)}</span><span>${title}</span></p><ul>${flags || open}</ul>${ex.rule ? `<p class="rule">${esc(ex.rule)}</p>` : ""}<p class="foot"><button type="button" class="btn" id="demo-open">Edit this and check it yourself</button><span>A sample on a real market, checked ${esc(EX.checked)}.</span></p>`;
+  $("demo-body").innerHTML = `${ex.story ? `<p class="k extra">the narrative</p><p class="story extra">${esc(ex.story)}</p>` : ""}<p class="k">a thesis on it, ${ex.kind === "pm" ? "prediction market" : "perp trade"}</p><p class="cmd thesis"><q>${esc(ex.thesis)}</q></p><button type="button" class="fold" id="demo-fold"></button><p class="k">the check</p><p class="v"><span class="stamp">${esc(b.verdict)}</span><span>${esc(riskLine(b, ex.kind))}</span></p><ul>${flags || open}</ul>${next}<p class="k">${RISK_MEANS}</p>${ex.rule ? `<p class="rule extra">${esc(ex.rule)}</p>` : ""}<p class="foot"><button type="button" class="btn" id="demo-open">Edit this and check it yourself</button><span>A sample on a real market, checked ${esc(EX.checked)}.</span></p>`;
   markExample(ex.id);
   $("demo-open").addEventListener("click", () => loadExample(ex));
+  foldDemo("full" in $("demo").dataset);
+  $("demo-fold").addEventListener("click", () => foldDemo(!("full" in $("demo").dataset)));
 }
-function loadExample(ex){
-  const cur = $("thesis").value.trim();
-  if (!replaceable(cur)) { const m = "Your own text is in the box. Press Clear first, then load an example."; log("ex-log", m); log("run-log", m); return; }
-  log("ex-log", ""); log("run-log", "");
-  setKind(ex.kind);
+// On a phone the sample opens short, its thesis cut to four lines. The choice holds while switching samples; wider screens always show it all.
+function foldDemo(full){
+  $("demo").toggleAttribute("data-full", full);
+  const b = $("demo-fold"); b.setAttribute("aria-expanded", String(full)); b.textContent = full ? "Show less" : "Read the full thesis and story";
+}
+function loadExample(ex, logId = "ex-log"){ putInBox(ex.kind, logId, "this example", () => fillExample(ex)); }
+function fillExample(ex){
+  guidedOff(true); log("ex-log", ""); log("run-log", "");
   $("thesis").value = ex.thesis;
-  state.bracketsFor = null;
+  state.starter = null; state.bracketsFor = null;
   state.last = { kind: ex.kind, intent: { thesis: ex.thesis }, body: ex.body, example: ex };
   markExample(ex.id);
   renderVerdict(ex.body, null, ex);
@@ -534,19 +638,25 @@ async function loadQuota(){
 }
 
 // ── the verdict. No wallet, no signature: the browser id is the quota key.
+// A check answers in seconds. After this long the page stops waiting, so a check that never answers cannot hold the button.
+const CHECK_MS = 60_000;
 $("run").addEventListener("click", async () => {
   const intent = currentIntent();
   if (!intentValid(intent)) return;
-  if (/\[[^\]\n]{1,80}\]/.test(intent.thesis) && state.bracketsFor !== intent.thesis) {
+  const blanks = blanksIn(intent.thesis).length, untouched = intent.thesis === state.starter;
+  if (blanks && (untouched || state.bracketsFor !== intent.thesis)) {
     state.bracketsFor = intent.thesis;
-    log("run-log", "Your text still has [brackets] in it. Replace each one with your real value, then check. Nothing was used. Press again to check it as it is.", "xx");
+    log("run-log", untouched ? "This is still the starter text. Replace each [blank] with your own words, then check. No check was used."
+      : `${blanks === 1 ? "One [blank] is" : blanks + " [blanks] are"} still unfilled. Replace ${blanks === 1 ? "it" : "each one"}, then check. No check was used. To send it as it is, press again.`, "xx");
+    nextBlank(0);
     return;
   }
-  const kind = state.kind;
-  const btn = $("run"); btn.disabled = true;
+  const kind = state.kind, named = KIND[kind].name.toLowerCase();
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), CHECK_MS);
+  state.busy = true; refresh();
   try {
     log("run-log", "Reading the thesis, then scoring it…");
-    const r = await fetch(`${WORKER}/try/verdict`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, intent, anon: anonId() }) });
+    const r = await fetch(`${WORKER}/try/verdict`, { method: "POST", signal: ctl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, intent, anon: anonId() }) });
     const body = await r.json().catch(() => ({ ok: false, error: `the check answered HTTP ${r.status}` }));
     if (!r.ok || !body.ok) {
       if (body.error === "wallet_quota_exhausted" || body.error === "free_tier_exhausted_today") showQuota({ remaining: 0, limit: body.limit ?? 3 });
@@ -554,18 +664,31 @@ $("run").addEventListener("click", async () => {
       throw new Error(why);
     }
     const prev = state.last && state.last.example && !sameIdea(state.last.example.thesis, intent.thesis) ? null : state.last;
+    // Gone on to something else while the check ran: the other trade type, or different words.
+    const moved = state.kind !== kind || JSON.stringify(currentIntent()) !== JSON.stringify(intent);
     state.last = { kind, intent, body };
     markExample(null);
-    renderVerdict(body, prev);
+    renderVerdict(body, prev, null, moved);
+    prefillReceipt();
     showQuota(body.quota);
-    log("run-log", "");
+    log("run-log", moved ? `Your ${named} check is back: ${$("vstamp").textContent}. The answer is below.` : "");
   } catch (e) {
-    log("run-log", e instanceof TypeError ? "Could not reach the check. Try again in a moment." : walletErr(e), "xx");
+    // The worker counts a check when it starts, so an unanswered one may be spent: say so, and read the count again.
+    if (ctl.signal.aborted) { log("run-log", `Your ${named} check got no answer in ${CHECK_MS / 1000} seconds, so the page stopped waiting. It may still count as one of today's free checks. Nothing you typed was lost.`, "xx"); loadQuota(); }
+    else log("run-log", e instanceof TypeError ? "Could not reach the check. Try again in a moment." : walletErr(e), "xx");
   } finally {
+    clearTimeout(timer);
+    state.busy = false;
     refresh();
   }
 });
 
+// The first reason to fix: a critical one, else the heaviest that counts. Advice never leads.
+function leadFlag(flags){ const f = flags.filter((x) => !(FLAG[x.name] && FLAG[x.name].advice)); return f.find((x) => x.severity === "CRITICAL") ?? f.find((x) => x.severity === "HIGH") ?? f[0] ?? null; }
+function flagName(f){ return (FLAG[f.name] && FLAG[f.name].name) || plain(f.code, f.name); }
+// A critical reason fails at any score, so the threshold is shown only where the score reached it (a perp can FAIL at 30 of 50).
+function riskLine(b, kind){ return `Reasoning risk ${b.risk_score} · ${b.verdict === "FAIL" && b.risk_score < LINE[kind] ? "a critical reason fails at any score" : `FAIL threshold ${LINE[kind]}`}`; }
+const RISK_MEANS = "Higher scores mean more reasoning risk. The score is not a price forecast.";
 // Plain names, what fired, and the line to fix. Fixed text keyed by the engine's code name: nothing here is written by a model.
 // The engine's `evidence` field is its own rule sentence, not a quote of the user's text, so it is never shown as one.
 const FLAG = {
@@ -716,10 +839,11 @@ function renderExampleHead(ex){
   $("ex-edit").addEventListener("click", (e) => { e.preventDefault(); scrollToEl($("idea")); $("thesis").focus({ preventScroll: true }); });
 }
 
-function renderVerdict(b, prev, ex){
+function renderVerdict(b, prev, ex, stay){
   $("out").hidden = false; $("receipt").hidden = true;
   renderExampleHead(ex);
   const kind = b.kind === "perp" ? "perp" : b.kind === "pm" ? "pm" : state.kind;
+  $("s3").textContent = `verdict, ${KIND[kind].name.toLowerCase()}`;
   const v = $("verdict");
   const st = b.verdict === "PASS" ? "pass" : b.verdict === "WAIT" ? "wait" : b.verdict === "FAIL" ? "fail" : "refused";
   v.dataset.state = st;
@@ -727,13 +851,14 @@ function renderVerdict(b, prev, ex){
   const unknown = Array.isArray(b.unknown_fields) ? b.unknown_fields : [];
   const flags = Array.isArray(b.flags_detail) ? b.flags_detail : [];
   const critical = flags.filter((f) => f.severity === "CRITICAL").length;
-  const titles = { pass: "Nothing failed", wait: "Not enough to judge", fail: "Do not place this", refused: "Skipped: not the kind of thesis selected above" };
+  const lead = leadFlag(flags);
+  const titles = { pass: "Nothing failed", wait: "Not enough to judge", fail: lead ? `Reasoning defect: ${flagName(lead)}` : "The reasoning failed", refused: "Skipped: not the kind of thesis selected above" };
   $("vtitle").textContent = titles[st];
-  $("vmeta").textContent = st === "refused" ? "" : `score ${b.risk_score} · fails at ${LINE[kind]}`;
+  $("vmeta").textContent = st === "refused" ? "" : riskLine(b, kind);
   let note = "";
   if (st === "pass") note = (unknown.length ? `Nothing failed. The check could not settle <b>${unknown.length === 1 ? "one detail" : unknown.length + " details"}</b> below; under the rules ${unknown.length === 1 ? "it cannot" : "they cannot"} change this verdict. ` : `Nothing failed and nothing was left unsettled. `) + `<b>The check does not verify that your facts are true, and it does not say the trade wins.</b> The price and the source are still yours to check.`;
   if (st === "wait") note = `The check could not settle <b>${unknown.length === 1 ? "one thing" : unknown.length + " things"}</b> from your text. It does not guess. <b>Treat this as a no</b> until you fix ${unknown.length === 1 ? "it" : "them"} and check again.`;
-  if (st === "fail") note = critical ? `<b>${critical === 1 ? "A critical reason fired. That alone" : critical + " critical reasons fired. Any one of them alone"} is a FAIL.</b> Fix each reason below and check again, or drop the trade.` : `<b>The reasons below add up past the failing line.</b> Fix each one and check again, or drop the trade.`;
+  if (st === "fail") note = (lead && FLAG[lead.name] ? `<b>Start here: ${esc(FLAG[lead.name].fix)}</b> ` : "") + (critical ? `${critical === 1 ? "A critical reason fired. That alone" : critical + " critical reasons fired. Any one of them alone"} is a FAIL.` : `The reasons below add up past the failing line.`) + ` Fix each reason below and check again, or do not place the trade. ${RISK_MEANS}`;
   if (st === "refused") note = kind === "pm"
     ? `<b>This did not read as a prediction-market bet.</b> Name the venue (Kalshi, Polymarket, Limitless) and the question it settles, then check again. If it is a perp or spot trade, pick that above.`
     : `<b>This did not read as a perp or spot trade.</b> Say the instrument, long or short, and your entry, then check again. If it is a prediction-market bet, pick that above.`;
@@ -753,8 +878,9 @@ function renderVerdict(b, prev, ex){
   { const said = sideInThesis(kind, state.last && state.last.intent && state.last.intent.thesis); if (said) $("r-side").value = said; state.sideOk = null; state.marketOk = null; lookupMarketId(); }
   $("pay").disabled = false; log("pay-log", "");
   const ls = $("last-status");
-  ls.innerHTML = ex ? `<span class="ok">EX</span><span class="v">Example loaded, with the answer the check gave it. Edit it and check it yourself, or press <b>Clear</b> and paste your own.</span>` : st === "refused" ? `<span class="dd">--</span><span class="v">Last check was skipped. Pick the right kind, or name the venue, then check again.</span>` : `<span class="dd">--</span><span class="v">Last check: <b>${esc(b.verdict)}</b>, score ${esc(String(b.risk_score))}. Edit the thesis, then check again.</span>`;
-  ls.hidden = false;
+  ls.innerHTML = ex ? `<span class="ok">EX</span><span class="v">Example loaded, with the answer the check gave it. Edit it and check it yourself, or press <b>Clear</b> and paste your own.</span>` : st === "refused" ? `<span class="dd">--</span><span class="v">Last check was skipped. Pick the right kind, or name the venue, then check again.</span>` : `<span class="dd">--</span><span class="v">Last check: <b>${esc(b.verdict)}</b>, reasoning risk ${esc(String(b.risk_score))}. Edit the thesis, then check again.</span>`;
+  ls.hidden = kind !== state.kind; // the answer can arrive after a change of trade type; it is not the other draft's last check
+  if (stay) return;   // someone still writing keeps the cursor and the place; the line by the button says the answer is below
   scrollToEl($("out"));
   v.focus({ preventScroll: true });
 }
@@ -990,7 +1116,7 @@ function renderReceipt(r){
   const el = $("receipt"); el.hidden = false;
   const st = r.verdict === "PASS" ? "pass" : r.verdict === "WAIT" ? "wait" : "fail";
   $("rstamp").textContent = r.verdict; $("rstamp").style.color = `var(--${st})`;
-  $("rmeta").textContent = `score ${r.risk_score} · charged ${r.charged ? "2.00 USDC" : "no"}`;
+  $("rmeta").textContent = `reasoning risk ${r.risk_score} · charged ${r.charged ? "2.00 USDC" : "no"}`;
   const easLink = r.eas_uid ? `<a href="${EAS_VIEW}${esc(r.eas_uid)}" target="_blank" rel="noopener">${esc(short(r.eas_uid))}</a>` : `<span>${esc(r.eas_error ? "not attested: " + r.eas_error : "pending")}</span>`;
   const tx = r.payment_response?.transaction;
   $("rfacts").innerHTML = `<h3>Fact check</h3><p class="fnote">What could be checked against the outside world. It does not change the verdict, and a match does not mean the trade wins.</p>${factRows(r)}`;
@@ -1017,27 +1143,16 @@ function marketThesis(m){
   const rule = m.rule && m.rule.replace(/[.?!]$/, "") !== m.title.replace(/[.?!]$/, "") ? " " + m.rule : "";
   return `${VENUE[m.venue]}, ${title} It closes on ${m.closes}.${rule} I am buying [YES or NO] on [which outcome] at [price]. [Your source] puts it at [number] as of [date]. I am wrong if [specific event] happens before it settles.`;
 }
-function startFromMarket(m){
-  const cur = $("thesis").value.trim();
-  if (!replaceable(cur)) { log("run-log", "Your own text is in the box. Press Clear first, then pick a market."); return; }
-  log("run-log", ""); dropExample(); setKind("pm");
-  const text = marketThesis(m);
+function startFromMarket(m){ putInBox("pm", "run-log", "this market starter", () => fillStarter(marketThesis(m))); }
+function fillStarter(text){
+  dropExample(); guidedOff(true);
   $("thesis").value = text; state.starter = text; state.bracketsFor = null;
-  refresh();
-  const i = text.indexOf("["); $("thesis").focus(); if (i >= 0) $("thesis").setSelectionRange(i, text.indexOf("]", i) + 1);
+  refresh(); nextBlank(0);
 }
 // Perps trading today on Hyperliquid (same worker answer). The button names the perp and its move over the last day,
 // which is a fact. Long or short, entry, stop and exit are left for the person.
 function perpThesis(x){ return `Hyperliquid, ${x.id} perp, [long or short] at [entry]. Stop at [price], target [price], size [amount], [n]x. The price should move because [reason], per [source] as of [date]. I am out if [event].`; }
-function startFromPerp(x){
-  const cur = $("thesis").value.trim();
-  if (!replaceable(cur)) { log("run-log", "Your own text is in the box. Press Clear first, then pick a perp."); return; }
-  log("run-log", ""); dropExample(); setKind("perp");
-  const text = perpThesis(x);
-  $("thesis").value = text; state.starter = text; state.bracketsFor = null;
-  refresh();
-  const i = text.indexOf("["); $("thesis").focus(); if (i >= 0) $("thesis").setSelectionRange(i, text.indexOf("]", i) + 1);
-}
+function startFromPerp(x){ putInBox("perp", "run-log", "this perp starter", () => fillStarter(perpThesis(x))); }
 // The starters follow the tab: prediction markets on one, perps on the other. With no live list for a tab, the
 // recorded samples of that kind are offered instead.
 function renderStarts(){
@@ -1047,12 +1162,12 @@ function renderStarts(){
   for (const c of box.querySelectorAll("[data-start]")) { const ex = exampleList.find((e) => e.id === c.dataset.start); c.hidden = list.length > 0 || !ex || ex.kind !== state.kind; if (!c.hidden) shown++; }
   for (const m of list) {
     const b = document.createElement("button"); b.type = "button"; b.className = "chip live";
-    if (state.kind === "pm") { b.innerHTML = `${esc(clip(m.title, 34))}<span class="vn">${esc(VENUE[m.venue])}</span>`; b.title = m.title; b.addEventListener("click", () => startFromMarket(m)); }
+    if (state.kind === "pm") { b.innerHTML = `${esc(m.title)}<span class="vn">${esc(VENUE[m.venue])}</span>`; b.title = m.title; b.addEventListener("click", () => startFromMarket(m)); }
     else { const up = m.change_24h >= 0; b.innerHTML = `${esc(m.id)} <span class="${up ? "c-pass" : "c-fail"}">${up ? "+" : ""}${esc(m.change_24h.toFixed(1))}%</span><span class="vn">Hyperliquid</span>`; b.title = `${m.id} perp, ${up ? "up" : "down"} ${Math.abs(m.change_24h).toFixed(1)}% in the last day`; b.addEventListener("click", () => startFromPerp(m)); }
     box.appendChild(b); shown++;
   }
   $("starts-say").textContent = list.length ? (state.kind === "pm" ? "No thesis yet? Start from a market trading today:" : "No thesis yet? Start from a perp trading today:") : "No thesis yet? Start from a narrative in the news:";
-  box.hidden = shown === 0;
+  box.hidden = shown === 0 || !!(state.guided && state.guided.on);   // the link's questions replace the starters
 }
 async function loadMarkets(){
   try {
@@ -1076,7 +1191,7 @@ function showScan(n, list){
   for (const b of $("scan-row").querySelectorAll("button")) { const on = b.dataset.n === n.id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
   const url = typeof n.url === "string" && n.url.startsWith(ROOM + "/") ? n.url : ROOM + "/";
   $("demo-body").innerHTML = `<p class="k">the narrative</p><p class="story">${esc(n.title)}</p>${n.quote ? `<p class="cmd"><q>${esc(n.quote)}</q></p>` : ""}<p class="k">the scan</p><p class="v"><span class="stamp">${esc(n.verdict)}</span><span>score ${esc(n.score)}</span></p><p class="story">${esc(n.meaning)}</p><p class="k">it is wrong if</p><p class="story">${esc(n.falsifier)}</p><p class="foot"><button type="button" class="btn" id="scan-write">Write your thesis on this</button><a class="more" href="${esc(url)}" rel="noopener">Open in the Scan Room</a><span>Published ${esc(String(n.published_at).slice(0, 10))}.</span></p>`;
-  $("scan-write").addEventListener("click", () => { scrollToEl($("idea")); $("thesis").focus({ preventScroll: true }); });
+  $("scan-write").addEventListener("click", () => { scrollToEl($("idea")); (state.guided && state.guided.on ? $("q1") : $("thesis")).focus({ preventScroll: true }); });
 }
 async function loadScan(){
   try {
@@ -1094,6 +1209,155 @@ async function loadScan(){
     showScan(list[0], list);
   } catch { /* the recorded samples stay */ }
 }
+
+// ── the front door (2026-12-21): paste a market link, read the venue's own terms, answer three short questions.
+// The terms come from the worker's /try/market (the venue's record, no model). They are shown, labelled as the venue's,
+// and are never copied into the thesis: the check grades the person's own call, evidence and invalidation. The intent
+// names the market (`market:`), exactly as typing its id would, so the market-rules check reads the right rules.
+VENUE.hyperliquid = "Hyperliquid";
+const QS = {
+  pm: [
+    { label: "Your call, and your odds", ph: "YES at 88 cents that the Fed holds on Jan 27. My odds: 94%, from CME FedWatch, read Dec 21.", help: "Which side, at what price, your own odds, where they come from and the day you read them. The market's price is not a source for your odds.", tag: "My call" },
+    { label: "Your evidence", ph: "December CPI came in at 0.2% (BLS, Dec 11), and two voters said on Dec 18 they see no reason to move in January.", help: "What you know that the price does not reflect, and where it comes from.", tag: "My evidence" },
+    { label: "What would prove you wrong before it settles", ph: "A January CPI print above 0.4%, or any voter calling for a hike, before Jan 27.", help: "A specific event you could see before the market settles. The market settling against you does not count.", tag: "I am wrong if" },
+  ],
+  perp: [
+    { label: "Your trade", ph: "Long at 97,000, 500 USD at 3x.", help: "Long or short, entry, size and leverage.", tag: "My trade" },
+    { label: "Why the price should move", ph: "Spot ETFs took in 400M USD on Dec 19 (Farside), and funding here is flat.", help: "One reason, the data behind it, and the day you read it. What other people are doing is not a reason.", tag: "Why it should move" },
+    { label: "Your stop, or what proves you wrong", ph: "Stop at 94,000. Out if ETF flows turn negative two days running.", help: "The price or the event where you are out.", tag: "I am out if" },
+  ],
+};
+const QIDS = ["q1", "q2", "q3"];
+const num = (n, d = 2) => (typeof n === "number" && Number.isFinite(n) ? n.toLocaleString("en-US", { maximumFractionDigits: d }) : "n/a");
+const cents = (n) => (typeof n === "number" ? `${c1(n)}c` : "n/a");
+function stateWord(m){ return m.state === "open" ? "Open" : m.state === "settled" ? "Settled" : "Closed"; }
+// The venue's record, shown as the venue's. Nothing in this card is written by DJZS or sent as the thesis.
+function renderTerms(m, contract){
+  const src = m.venue === "hyperliquid" ? "Hyperliquid, read just now" : `${VENUE[m.venue]}${m.read_via ? ` (your ${esc(m.read_via)} link, read from Polymarket's public record)` : ""}, the venue's own terms`;
+  const facts = [];
+  if (m.perp) {
+    const p = m.perp;
+    facts.push(`mark <b>${num(p.mark, 6)}</b>`, `oracle <b>${num(p.oracle, 6)}</b>`, `24h <b>${p.change_24h_pct === null ? "n/a" : (p.change_24h_pct >= 0 ? "+" : "") + p.change_24h_pct + "%"}</b>`,
+      `funding <b>${p.funding_1h_pct === null ? "n/a" : p.funding_1h_pct + "% an hour"}</b>`, `open interest <b>${p.open_interest_usd === null ? "n/a" : "$" + num(p.open_interest_usd, 0)}</b>`, `max leverage <b>${p.max_leverage === null ? "n/a" : p.max_leverage + "x"}</b>`);
+  } else {
+    facts.push(`<b>${stateWord(m)}</b>`);
+    if (m.closes) facts.push(`closes <b>${esc(m.closes)}</b>`);
+    const q = m.quote;
+    if (q) facts.push(`YES bid <b>${cents(q.yes_bid)}</b>`, `ask <b>${cents(q.yes_ask)}</b>`, `last <b>${cents(q.last)}</b>`);
+  }
+  const rules = m.rules_full || m.rule;
+  $("terms").innerHTML = `<p class="src">${src}</p><p class="tt">${esc(m.title)}${m.outcome ? ` <span class="oc">· pays on ${esc(m.outcome)}</span>` : ""}</p>` +
+    `<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join("")}</ul>` +
+    (rules ? `<details open><summary>The venue's rules, in its words. Not part of your thesis.</summary><p class="rules">${esc(rules)}</p></details>` : "") +
+    (m.level === "event" && !contract ? "" : `<p class="src" style="margin-top:10px"><a href="${esc(m.url)}" target="_blank" rel="noopener">Open it on ${esc(VENUE[m.venue])}</a></p>`);
+  $("terms").hidden = false;
+}
+function renderPicker(ev){
+  const list = ev.contracts || [];
+  $("pick").innerHTML = `<p class="say">This link is the whole question. Which contract is your trade on?</p><div class="opts" role="group" aria-label="Contracts in this event">` +
+    list.map((c, i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="false"${c.state !== "open" ? " disabled" : ""}>${esc(c.outcome || c.title)}<span class="px">${c.state !== "open" ? esc(stateWord(c).toLowerCase()) : c.yes_ask !== null ? "YES " + cents(c.yes_ask) : ""}</span></button>`).join("") + `</div>`;
+  for (const b of $("pick").querySelectorAll("button[data-i]")) b.addEventListener("click", () => pickContract(ev, list[Number(b.dataset.i)], b));
+  $("pick").hidden = false;
+}
+async function pickContract(ev, c, btn){
+  for (const b of $("pick").querySelectorAll("button[data-i]")) b.setAttribute("aria-pressed", String(b === btn));
+  log("mkt-log", "Reading that contract's rules…");
+  const look = await readMarket(c.id);
+  if (!state.guided || state.guided.event !== ev) return;   // another link was read meanwhile
+  const m = look && look.found ? look.market : null;
+  log("mkt-log", m ? "" : "Could not read that contract's own rules. The event's terms are shown instead.", m ? "" : "xx");
+  renderTerms(m || ev, c);
+  guidedOn({ record: m || ev, event: ev, ref: c.id, kind: "pm", url: state.guided.url });
+}
+function composeThesis(){
+  const g = state.guided; if (!g) return "";
+  const set = QS[g.kind], parts = [];
+  QIDS.forEach((id, i) => { const v = $(id).value.trim().replace(/\s+/g, " "); if (v) parts.push(`${set[i].tag}: ${v}`); });
+  if (!parts.length) return "";
+  const lead = g.kind === "perp" ? `Hyperliquid, ${g.record.id} perp.` : `${VENUE[g.record.venue]}.`;
+  return [lead, ...parts].join("\n");
+}
+function syncComposed(){
+  if (!state.guided || !state.guided.on) return;
+  const t = composeThesis();
+  state.guided.composed = t; $("thesis").value = t; $("composed").textContent = t || "Answer the questions above.";
+  refresh();
+}
+function guidedOn(g){
+  const keep = state.guided && state.guided.kind === g.kind;
+  state.guided = { ...g, on: true, composed: "" };
+  if (!keep) for (const id of QIDS) $(id).value = "";
+  showGuided();
+  syncComposed();
+}
+// Draw the questions or the free-text box, whichever the draft on screen uses.
+function showGuided(){
+  const g = state.guided, on = !!(g && g.on);
+  for (const id of ["thesis", "thesis-label", "needs", "kind-hint"]) $(id).hidden = on;
+  $("guided").hidden = !on;
+  if (!on) { $("or-line").textContent = OR_LINE; return; }
+  QIDS.forEach((id, i) => { const q = QS[g.kind][i]; $(id + "-label").textContent = q.label; $(id).placeholder = q.ph; $(id + "-help").textContent = q.help; });
+  $("starts").hidden = true;
+  $("composed").textContent = g.composed || "Answer the questions above.";
+  $("or-line").innerHTML = `<a href="#thesis" id="free-write">Write it as free text instead</a>. What you answered moves into the box.`;
+  $("free-write").addEventListener("click", (e) => { e.preventDefault(); guidedOff(false); $("thesis").focus(); });
+}
+// clearAll: the link and answers go too (Clear). Otherwise the composed text stays in the box as the person's own text.
+function guidedOff(clearAll){
+  const was = state.guided; state.guided = null;
+  showGuided();
+  $("starts").hidden = false; renderStarts();
+  if (clearAll) { $("mkt-url").value = ""; $("terms").hidden = true; $("pick").hidden = true; log("mkt-log", ""); QIDS.forEach((id) => { $(id).value = ""; }); }
+  else if (was && was.ref && $("thesis").value && !/^market:/m.test($("thesis").value)) $("thesis").value = `Market: ${was.ref}\n` + $("thesis").value;
+  refresh();
+}
+async function readLink(){
+  const raw = $("mkt-url").value.trim();
+  if (!raw) { log("mkt-log", ""); return; }
+  if (!/^https?:\/\//i.test(raw)) { log("mkt-log", "Paste the whole link, starting with https://", "xx"); return; }
+  const btn = $("mkt-read"); btn.disabled = true; log("mkt-log", "Reading the venue's own record…");
+  try {
+    const look = await readMarket(raw);
+    if ($("mkt-url").value.trim() !== raw) return;
+    if (!look || look.reached === false) { log("mkt-log", "The venue could not be reached just now. Try again in a moment, or write the thesis yourself below.", "xx"); return; }
+    if (!look.found) { log("mkt-log", /polymarket\.us/i.test(raw) ? "Polymarket's public record has no market at this polymarket.us link. Write the thesis yourself below and name the market in it." : /hyperliquid/i.test(raw) ? "Hyperliquid lists no perp at this link. Only main perps are read, not spot pairs or builder markets." : "No market at this link on Kalshi or Polymarket. Check the link, or write the thesis yourself below.", "xx"); return; }
+    const m = look.market, kind = m.venue === "hyperliquid" ? "perp" : "pm";
+    // A link of the other trade type opens in that type's draft. The draft it was pasted over keeps its own link.
+    const from = state.kind;
+    if (kind !== from) { $("mkt-url").value = (state.guided && state.guided.url) || ""; log("mkt-log", ""); setKind(kind); $("mkt-url").value = raw; }
+    const cur = $("thesis").value.trim();
+    const use = () => useLink(m, kind, raw);
+    if (replaceable(cur) || (state.guided && cur === state.guided.composed)) await use();
+    else askReplace("mkt-log", `Your own ${KIND[kind].name.toLowerCase()} text is in the box. Replace it with questions for this market?`, use, () => { $("mkt-url").value = ""; setKind(from); });
+  } finally { btn.disabled = false; }
+}
+async function useLink(m, kind, raw){
+    log("mkt-log", m.state === "open" ? "" : `This market is ${m.state === "settled" ? "already settled" : "closed to trading"}. You can still check a thesis on it, but there is no trade to make.`, m.state === "open" ? "" : "xx");
+    dropExample(); state.starter = null; $("thesis").value = "";
+    $("pick").hidden = true; $("pick").innerHTML = "";
+    if (m.level === "event" && (m.contracts || []).length > 1) {
+      renderTerms(m, null); renderPicker(m);
+      state.guided = { on: false, record: m, event: m, ref: "", kind, composed: "", url: raw };
+      showGuided(); renderStarts(); refresh();
+      return;
+    }
+    const only = m.level === "event" && (m.contracts || []).length === 1 ? m.contracts[0] : null;
+    if (only) { const one = await readMarket(only.id); if (state.kind !== kind || $("mkt-url").value.trim() !== raw) return; const r = one && one.found ? one.market : m; renderTerms(r, only); guidedOn({ record: r, event: m, ref: only.id, kind, url: raw }); return; }
+    renderTerms(m, null);
+    guidedOn({ record: m, event: null, ref: kind === "perp" ? m.url : m.id, kind, url: raw });
+}
+// After a check, the receipt box below the verdict is filled from the link: the market id, or the perp as COIN-PERP.
+function prefillReceipt(){
+  const g = state.guided; if (!g || !g.on || !g.ref || !state.last || g.kind !== state.last.kind) return;
+  $("r-market").value = g.kind === "perp" ? `${g.record.id}-PERP` : g.ref;
+  lookupMarketId();
+}
+$("mkt-read").addEventListener("click", readLink);
+$("mkt-url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); readLink(); } });
+$("mkt-url").addEventListener("paste", () => setTimeout(readLink, 0));
+for (const id of QIDS) { $(id).addEventListener("input", syncComposed); $(id).addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !$("run").disabled) { e.preventDefault(); $("run").click(); } }); }
+// A link can open the page on a market: djzs.ai/?market=<the venue link>
+{ const pre = new URLSearchParams(location.search).get("market"); if (pre && /^https?:\/\//i.test(pre)) { $("mkt-url").value = pre.slice(0, 400); readLink(); } }
 
 initExamples();
 loadMarkets();

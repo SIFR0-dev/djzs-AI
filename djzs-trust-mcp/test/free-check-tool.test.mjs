@@ -15,6 +15,7 @@
  */
 import { runCheckThesis, CHECK_THESIS_DESCRIPTION, CHECK_THESIS_KINDS } from "../src/free-check-tool.ts"
 import { handleTryVerdict, mcpDailyLimit, utcDay, TRY_MCP_QUOTA_KEY, TRY_MCP_DAILY_LIMIT_DEFAULT } from "../src/try-route.ts"
+import { intentSha256 } from "../src/engine-adapter.ts"
 
 let pass = 0
 const failures = []
@@ -89,6 +90,16 @@ const post = (body) => new Request("https://mcp.djzs.ai/try/verdict", { method: 
   check(5, "same verdict, score and verdict_hash as POST /try/verdict for the same text", route.verdict === s.verdict && route.risk_score === s.risk_score && route.verdict_hash === s.verdict_hash && route.intent_sha256 === s.intent_sha256, `${route.verdict_hash} vs ${s.verdict_hash}`)
   check(6, "it drew on the shared MCP row and the global row", db._verdict.get(`${day}|${TRY_MCP_QUOTA_KEY}`) === 1 && db._day.get(day) === 1)
   check(7, "one extraction for one check", model.calls() >= 1)
+}
+
+// 1b. market_url (2026-12-21): passed through to the route, which writes it into the intent as `market:`
+{
+  const db = fakeD1(), env = { TELEMETRY: db, SETTLEMENT_CHECK: "off" }
+  const URL_PM = "https://polymarket.com/event/fed-decision-in-january"
+  const r = await runCheckThesis({ kind: "prediction_market", thesis: THESIS, market_url: URL_PM }, env, stubModel(PM_EXTRACTION))
+  check(23, "a market_url rides into the intent: intent_sha256 is over { thesis, market }", r.structuredContent.status === "OK" && r.structuredContent.intent_sha256 === intentSha256({ thesis: THESIS, market: URL_PM }))
+  const bad = await runCheckThesis({ kind: "perp_or_spot", thesis: THESIS, market_url: URL_PM }, env, stubModel(PM_EXTRACTION))
+  check(24, "a link of the wrong kind is a tool error naming the fix, and uses no check", bad.isError === true && bad.structuredContent.error === "market_kind_mismatch" && /kind pm/.test(bad.structuredContent.detail) && db._verdict.get(`${day}|${TRY_MCP_QUOTA_KEY}`) === 1)
 }
 
 // 2. the shared cap

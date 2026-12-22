@@ -49,7 +49,7 @@ import { startSettlementCheck, type SettlementBlock } from "./settlement-check"
 import { pipelineOptions } from "./lanes"
 import {
   handleTryExample, handleTryQuota, handleTryVerdict,
-  TRY_ANON_DAILY_LIMIT, TRY_ANON_ID_RE, TRY_DAILY_LIMIT, TRY_GLOBAL_DAILY_LIMIT_DEFAULT, TRY_MAX_INTENT_BYTES, TRY_KINDS,
+  TRY_ANON_DAILY_LIMIT, TRY_ANON_ID_RE, TRY_DAILY_LIMIT, TRY_GLOBAL_DAILY_LIMIT_DEFAULT, TRY_MAX_INTENT_BYTES, TRY_MAX_MARKET_URL, TRY_KINDS,
 } from "./try-route"
 import { handleTryMarkets } from "./try-markets"
 import { handleTryMarket } from "./try-market-lookup"
@@ -586,10 +586,11 @@ function buildServer(env: Env): McpServer {
     inputSchema: {
       kind: z.enum(CHECK_THESIS_KINDS).describe("prediction_market for a bet on a Kalshi or Polymarket style market; perp_or_spot for a perpetual or spot trade."),
       thesis: z.string().min(CHECK_THESIS_MIN).max(CHECK_THESIS_MAX).describe("The thesis in the user's own words: the venue and market or instrument, the side, the size or price, the reason, the source of any odds or data, and what would prove it wrong. Do not rewrite or improve it; the check reads what the user actually wrote."),
+      market_url: z.string().max(TRY_MAX_MARKET_URL).optional().describe("Optional. The link the user gave for the market: kalshi.com, polymarket.com or polymarket.us for prediction_market, app.hyperliquid.xyz/trade/COIN for perp_or_spot. The market-rules check reads that market's own rules. Do not copy the venue's rules into the thesis; the check grades what the user wrote."),
     },
     outputSchema: CHECK_THESIS_OUTPUT,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-  }, guardTool("check_thesis", async ({ kind, thesis }) => runCheckThesis({ kind, thesis }, env)))
+  }, guardTool("check_thesis", async ({ kind, thesis, market_url }) => runCheckThesis({ kind, thesis, market_url }, env)))
 
   // Step 2 (Path B ruling 2026-07-12): the ONLY paid tool. The handler body is
   // the Step 1 handler byte-identical; withX402 owns the 402/verify/settle
@@ -1777,6 +1778,12 @@ const PAID_ROUTE_RESPONSES = {
                   description: `The thesis to check, at most ${TRY_MAX_INTENT_BYTES} bytes serialized. { "thesis": "..." } is enough; other keys are allowed and are read too.`,
                   properties: { thesis: { type: "string" } },
                 },
+                market_url: {
+                  type: "string", maxLength: TRY_MAX_MARKET_URL,
+                  description: "Optional. The market's link: a kalshi.com or polymarket.com / polymarket.us page for kind pm, an app.hyperliquid.xyz/trade/<COIN> page for kind perp. " +
+                    "It is added to the intent as `market: <url>` (the same as pasting the link into the thesis), so the market-rules check knows which market to read. " +
+                    "The venue's terms are NOT added: the thesis must still engage them in your own words. A wallet caller signs the intent with this key included.",
+                },
                 anon: { type: "string", pattern: TRY_ANON_ID_RE.source, description: "Your id for the wallet-free path: 32 lowercase hex characters you generate once and keep (openssl rand -hex 16). Send it without address." },
                 address: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$", description: "Wallet path: the signing address." },
                 day: { type: "string", format: "date", description: "Wallet path: the server's UTC day, from GET /try/quota." },
@@ -1845,7 +1852,7 @@ const PAID_ROUTE_RESPONSES = {
         },
         "400": {
           description: "Malformed request. day_mismatch returns the server's day.",
-          ...jsonBody(err(["invalid_json", "bad_kind", "missing_intent", "bad_anon_id", "bad_address", "bad_signature_format", "day_mismatch"], { detail: { type: "string" } })),
+          ...jsonBody(err(["invalid_json", "bad_kind", "missing_intent", "bad_market_url", "market_kind_mismatch", "market_url_conflict", "bad_anon_id", "bad_address", "bad_signature_format", "day_mismatch"], { detail: { type: "string" } })),
         },
         "401": {
           description: "The signature does not recover to address. The body includes signed_text_expected.",
