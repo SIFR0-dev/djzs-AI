@@ -33,6 +33,9 @@
  * readings disagreed, all flagged it with different quotes, or found nothing, and the caller's own
  * sentences they pointed at (unsettled.ts). Computed after the verdict from the readings the pipeline
  * already returned: no extra model call, nothing added to the verdict, its hash or the paid routes.
+ *
+ * WHAT WAS READ (2026-12-23). Every verdict, PASS included, carries `fields_read` and `rules` (explain.ts) and the
+ * `extraction_model`. Same terms as `unsettled`: after the verdict, unscored, not on the paid routes.
  */
 import { createPublicClient, http, getAddress, isAddress, verifyMessage as verifyMessageOffline, type Hex } from "viem"
 import { base } from "viem/chains"
@@ -44,6 +47,9 @@ import { startSourceCheck, type SourcesBlock } from "./source-check"
 import { startSettlementCheck, type SettlementBlock } from "./settlement-check"
 import { venueOfUrl } from "./try-market-lookup"
 import { explainUnsettled, type UnsettledField } from "./unsettled"
+import { explainVerdict } from "./explain"
+import { EXTRACTION_MODEL } from "./extraction-model"
+import type { AuditInput } from "../../server/engine-v2/audit-input-schema"
 import { intentSha256, renderIntentText } from "./engine-adapter"
 import { intentHash, toDJZSIntent, type PmIntentLike, type PerpIntentLike } from "./djzs-intent"
 import { PERP_RESOURCE, PM_RESOURCE, PRICE_USD, NETWORK, TERMS_URL } from "./http-x402-bazaar.v2"
@@ -277,7 +283,7 @@ export async function handleTryQuota(request: Request, env: TryEnv): Promise<Res
   )
 }
 
-type Runner = (text: string, model: ModelFn) => Promise<{ result: VerifyPmTradeResult; raw: string }>
+type Runner = (text: string, model: ModelFn) => Promise<{ result: VerifyPmTradeResult; raw: string; input: AuditInput }>
 
 /**
  * `internal.quotaKey` names the quota row and its cap directly, with no signature and no anon id. It exists for
@@ -383,8 +389,9 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
   const settlementP: Promise<SettlementBlock> | null = kind === "pm" ? startSettlementCheck(env, text) : null
   let result: VerifyPmTradeResult
   let raw: string
+  let input: AuditInput
   try {
-    ;({ result, raw } = await runner(text, model))
+    ;({ result, raw, input } = await runner(text, model))
   } catch (e) {
     await releaseGlobal(db, day)
     await releaseWallet(db, day, address)
@@ -438,6 +445,7 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
       unsettled = undefined
     }
   }
+  const { fields_read, rules } = explainVerdict(kind, input, flags_detail.map((f) => f.code))
   const sources = await sourcesP
   const settlement_check = settlementP ? await settlementP : undefined
   return json(
@@ -453,6 +461,9 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
       flags_detail,
       unknown_fields: unknown,
       ...(unsettled ? { unsettled } : {}),
+      fields_read,
+      rules,
+      extraction_model: EXTRACTION_MODEL,
       verdict_hash: typeof result.verdict_hash === "string" ? result.verdict_hash : null,
       intent_sha256: sha,
       intent_hash,

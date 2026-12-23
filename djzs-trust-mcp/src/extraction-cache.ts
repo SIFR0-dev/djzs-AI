@@ -21,6 +21,7 @@ import { sha256Hex } from "../../server/engine-v2/hash"
 import { EXTRACTION_CONTRACT_VERSION, EXTRACTION_CONTRACT_VERSION_LF } from "../../server/engine-v2/extraction-layer"
 import { SCHEMA_VERSION } from "@shared/audit-schema"
 import { PM_SCHEMA_VERSION } from "@shared/pm-taxonomy"
+import { EXTRACTION_MODEL } from "./extraction-model"
 
 /** Bump when the stored shape changes; an old entry then simply misses. */
 export const EXTRACTION_CACHE_SCHEMA = "xc1"
@@ -43,12 +44,12 @@ export interface CacheOptions {
 
 /**
  * Everything that decides what the extraction returns: the intent text, the pipeline context, the extraction
- * contract, the ruleset version, and the lane setup (a reading made by one lane is never served to two).
+ * contract, the ruleset version, the model, and the lane setup (a reading made by one lane is never served to two).
  */
 export function extractionCacheKey(text: string, context: "pm" | "perp", laneTag: string): string {
   const contract = context === "perp" ? EXTRACTION_CONTRACT_VERSION_LF : EXTRACTION_CONTRACT_VERSION
   const ruleset = context === "perp" ? SCHEMA_VERSION : PM_SCHEMA_VERSION
-  const parts = [EXTRACTION_CACHE_SCHEMA, context, contract, ruleset, laneTag].map((p) => encodeURIComponent(p))
+  const parts = [EXTRACTION_CACHE_SCHEMA, context, contract, ruleset, EXTRACTION_MODEL, laneTag].map((p) => encodeURIComponent(p))
   return `${KEY_HOST}/${parts.join("/")}/${sha256Hex(text)}`
 }
 

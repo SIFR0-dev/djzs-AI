@@ -1836,6 +1836,26 @@ const PAID_ROUTE_RESPONSES = {
                 description: "WAIT only: per unknown field, what the three readings did and which of your sentences they pointed at.",
                 items: { type: "object" },
               },
+              fields_read: {
+                type: "array",
+                description: "Every fact the ruleset reads, as the check read it. value is present facts only and can paraphrase your text. Not scored.",
+                items: {
+                  type: "object", required: ["field", "state"],
+                  properties: { field: { type: "string" }, state: { type: "string", enum: ["present", "absent", "unknown"] }, value: {} },
+                },
+              },
+              rules: {
+                type: "array",
+                description: "Every live rule. fired false means it did not fire, not that it was cleared: unsettled_inputs names the facts it reads that were not settled.",
+                items: {
+                  type: "object", required: ["code", "fired", "unsettled_inputs"],
+                  properties: {
+                    code: { type: "string" }, name: { type: "string" }, severity: { type: "string" }, weight: { type: "number" },
+                    fired: { type: "boolean" }, unsettled_inputs: { type: "array", items: { type: "string" } },
+                  },
+                },
+              },
+              extraction_model: { type: "string", description: "The model that read the text. The verdict itself is computed without a model." },
               verdict_hash: { type: ["string", "null"] },
               intent_sha256: { type: "string" },
               intent_hash: { type: ["string", "null"], description: "The binding key the paid route would attest, or null when the intent lacks the fields it needs." },
