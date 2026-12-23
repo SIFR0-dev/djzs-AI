@@ -6,7 +6,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 2 } # HEAD~1 needed by q3-verify DUNE_REVERIFY=changed
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - name: PM engine — exhaustive verdict-space test
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - name: "DJZSVerdictRule + DJZSVerdictResolver: the fixture replayed on chain; inconsistent attestations refused"
@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 2 } # HEAD~1 needed by q3-verify DUNE_REVERIFY=changed
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - name: root deps (engine imports zod from repo root)
         run: npm ci
@@ -152,7 +152,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 2 } # HEAD~1 needed by q3-verify DUNE_REVERIFY=changed
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - name: Q3 — §3 pool admission matcher (v1.5 categories, v1.8 recurrence, v1.9 duration)
