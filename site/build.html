@@ -27,7 +27,7 @@
 
   header.top{display:flex;align-items:center;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid var(--rule)}
   .brand{display:inline-flex;gap:9px;color:var(--text);font-weight:800;letter-spacing:.04em;font-size:16px}.brand:hover{background:transparent;color:var(--pass)}.brand .dot{color:var(--pass)}
-  nav.site{display:flex;flex-wrap:wrap;gap:6px 26px;font-size:12.5px;text-transform:uppercase;letter-spacing:.12em}nav.site a{color:var(--muted);padding:6px 0}nav.site a:hover{background:transparent;color:var(--pass)}
+  nav.site{display:flex;flex-wrap:wrap;gap:6px 26px;font-size:12.5px;text-transform:uppercase;letter-spacing:.12em}nav.site a{color:var(--muted);padding:6px 0}nav.site a:hover{background:transparent;color:var(--pass)}nav.site a[aria-current]{color:var(--text)}
 
   section.hero{margin:0;padding:30px 0 0}
   .path{color:var(--muted);font-size:clamp(13px,1.8vw,17px);letter-spacing:.04em;margin:0 0 14px}.path::before{content:"// "}
@@ -51,6 +51,7 @@
   .pack ul{list-style:none;margin:12px 0 0;padding:0;color:var(--muted);font-size:14px}.pack li{padding:3px 0 3px 18px;position:relative}.pack li::before{content:"+";position:absolute;left:0;color:var(--pass)}
   details{margin-top:auto;padding-top:14px;font-size:13.5px}summary{cursor:pointer;color:var(--pass);width:max-content;max-width:100%}summary:hover{color:var(--text)}
   details p{color:var(--muted);margin-top:8px}
+  .pack .sample{margin:12px 0 0;font-size:14px}
   .pack .eyebrow{margin:0 0 6px;color:var(--muted);font-size:12px;letter-spacing:.12em;text-transform:uppercase}
   @media (min-width:760px){.pack.entry{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto 1fr;column-gap:28px;align-content:start}.pack.entry>:not(ul):not(details){grid-column:1}.pack.entry ul{grid-column:2;grid-row:1/span 5;margin-top:0;align-self:start}.pack.entry details{grid-column:1/-1}}
 
@@ -75,17 +76,18 @@
   footer nav{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0 0 12px}
   .sig{margin:10px 0 0}.sig b{color:var(--pass)}
   @media (max-width:560px){.steps li{grid-template-columns:64px 1fr;padding:12px 14px}.btn{width:100%}}
+  @media (max-width:480px){header nav.site.site{gap:4px 10px;letter-spacing:.08em}}
 </style>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DJZS">
 <meta property="og:title" content="DJZS Build: make your API payable by AI agents">
 <meta property="og:description" content="Fixed scope, fixed price. I make your API something AI agents can find, call and pay for, with a public receipt on every paid call. You hold every key. From $250.">
 <meta property="og:url" content="https://djzs.ai/build">
-<meta property="og:image" content="https://djzs.ai/og.png?v=4">
+<meta property="og:image" content="https://djzs.ai/og-build.png?v=1">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://djzs.ai/og.png?v=4">
+<meta name="twitter:image" content="https://djzs.ai/og-build.png?v=1">
 <link rel="canonical" href="https://djzs.ai/build">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
 <link rel="alternate" type="application/json" href="/.well-known/x402.json" title="x402 discovery">
@@ -97,7 +99,7 @@
 <div class="wrap">
   <header class="top">
     <a class="brand" href="/" aria-label="DJZS home"><span aria-hidden="true">&gt;_</span><span>DJZS<span class="dot">.</span></span></a>
-    <nav class="site" aria-label="Site"><a href="/#idea">Check a thesis</a><a href="/verify">Verify</a><a href="/docs">Docs &rarr;</a></nav>
+    <nav class="site" aria-label="Site"><a href="/#idea">Check a thesis</a><a href="/build" aria-current="page">Services</a><a href="/verify">Verify</a><a href="/docs">Docs &rarr;</a></nav>
   </header>
 
   <main>
@@ -124,6 +126,7 @@
             <li>A ranked fix list, with the five fixes to do first</li>
             <li>The fee counts toward any package booked within 30 days</li>
           </ul>
+          <p class="sample"><a href="https://github.com/SIFR0-dev/djzs-AI/blob/main/tools/readiness-audit/samples/djzs.ai-2026-12-04.md" rel="noopener">Read a real report: the audit of djzs.ai</a></p>
           <details><summary>What exactly is checked</summary><p>Live requests to your public pages as Googlebot, Bingbot, GPTBot, OAI-SearchBot, ClaudeBot and PerplexityBot. Titles, descriptions, canonical links, structured data and sitemap dates. Your llms.txt, /.well-known/x402.json, A2A agent card, MCP server card and OpenAPI, read against the current specs. Listings checked include the official MCP Registry, Glama, x402scan and the CDP Bazaar. Stale or conflicting claims across your site, your repo and those listings. Public surfaces only, so no access, keys or logins are needed. Delivered as a written report with the evidence for each finding.</p></details>
         </article>
         <article class="pack">
