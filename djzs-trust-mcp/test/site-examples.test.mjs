@@ -92,6 +92,28 @@ check(30, "no em dash on the home page", !html.includes("—"))
 check(31, "the score note is on the sample card and never folded away on a phone",
   /const RISK_MEANS = "[^"]*not a price forecast/.test(html) && html.includes('<p class="k">${RISK_MEANS}</p>'))
 
+// The hero prints the headline sample's recorded answer as static text, so it is a second copy: pin it to the record.
+{
+  const cert = /<aside class="cert"[\s\S]*?<\/aside>/.exec(html)?.[0] ?? ""
+  const b = examples.find((e) => e.id === "headline")?.body
+  const names = [...html.matchAll(/^  ([A-Z_]+):\s+\{ name: "([^"]+)", what:/gm)].reduce((m, [, k, v]) => m.set(k, v), new Map())
+  const rows = [...cert.matchAll(/<li>([^<]+)<span>([a-z]+)<\/span><\/li>/g)].map((m) => `${m[1]}|${m[2]}`)
+  const want = (b?.flags_detail ?? []).map((f) => `${names.get(f.name)}|${f.severity.toLowerCase()}`)
+  check(32, "the hero's verdict, score, failing line, day and hash are the headline sample's record",
+    !!b && cert.includes(`<p class="big">${b.verdict}</p>`) && cert.includes(`Reasoning risk ${b.risk_score}<`) && cert.includes(`fails at ${PM_FAIL_THRESHOLD}<`) && cert.includes(`checked ${data.checked}<`) && cert.includes(`${b.verdict_hash.slice(0, 10)}…${b.verdict_hash.slice(-5)}<`))
+  check(33, "the hero's reasons are the record's, in order, under the page's own names", want.length > 0 && rows.join() === want.join(), `${rows.join()} vs ${want.join()}`)
+}
+// The receipt on the home page is the sample /verify opens with.
+{
+  const verify = readFileSync(fileURLToPath(new URL("../../site/verify.html", import.meta.url)), "utf8")
+  const sample = /const SAMPLE=\{([\s\S]*?)\n\};/.exec(verify)?.[1] ?? ""
+  const got = (k) => new RegExp(`\\b${k}:"([^"]+)"`).exec(sample)?.[1] ?? "missing"
+  const card = /<dl class="sheet" id="receipt-sample">[\s\S]*?<\/dl>/.exec(html)?.[0] ?? ""
+  const cut = (h) => `${h.slice(0, 10)}…${h.slice(-6)}`
+  check(34, "the receipt on the home page is the sample on /verify", card.includes(`>${got("verdict")}</b>`) && got("market").startsWith(/<dt>market<\/dt><dd>([^<]+)</.exec(card)?.[1] ?? "missing")
+    && card.includes(cut(got("verdict_hash"))) && card.includes(`/view/${got("eas_uid")}"`) && card.includes(cut(got("eas_uid"))) && card.includes(`/tx/${got("transaction")}"`) && card.includes(cut(got("transaction"))))
+}
+
 // A warning, not a failure: past `closes` the page stops offering the examples, which is honest, and a red
 // build on that day would block unrelated work. It prints on every run until new ones are recorded.
 const today = new Date().toISOString().slice(0, 10)
