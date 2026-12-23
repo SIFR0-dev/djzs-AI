@@ -98,6 +98,16 @@ export const CASES: FormCase[] = [
     answers: ["YES at 41 cents. My odds: 55%, from my own model of the last 90 days of Deribit implied vol, read Dec 21.", "ETF inflows turned positive on Dec 19 (Farside).", "Two straight days of ETF outflows."],
     fires: ["DJZS-M01"], quiet: ["DJZS-M02", "DJZS-M03"],
     why: "pm-m01-bare-btc with the slug kept and 'before the end of the month' dropped. If M01 fires here, that phrase was doing the engaging." },
+  // ── Paired odds test (DJ's live check, 2026-12-22): same contract, terms and falsifier; only the odds sentence
+  // differs. A makes no probability claim and must not draw M03; B states an estimate and says it has no basis.
+  { id: "pm-odds-a-none", kind: "pm", venue: "kalshi", ref: "KXFEDDECISION-27JAN-H25",
+    answers: ["YES on a 25 bps hike at the January 27 meeting, at 85 cents. It settles on the rate the federalreserve.gov statement announces that day.", "The Fed's meeting calendar (federalreserve.gov, read Dec 22) puts the decision on January 27, inside the market's window.", "The Fed announces before January 27 that the meeting is cancelled or moved."],
+    fires: [], quiet: ["DJZS-M03"],
+    why: "Side and price only, no odds, certainty or edge claimed. Nothing claimed is nothing unsourced: M03 must stay quiet." },
+  { id: "pm-odds-b-bare", kind: "pm", venue: "kalshi", ref: "KXFEDDECISION-27JAN-H25",
+    answers: ["YES on a 25 bps hike at the January 27 meeting, at 85 cents. It settles on the rate the federalreserve.gov statement announces that day. My odds: 95%. I have no basis for that number.", "The Fed's meeting calendar (federalreserve.gov, read Dec 22) puts the decision on January 27, inside the market's window.", "The Fed announces before January 27 that the meeting is cancelled or moved."],
+    fires: ["DJZS-M03"], quiet: [],
+    why: "pm-odds-a-none plus an explicit estimate that says it has no basis. M03 must fire." },
   // ── M03: odds that are the market's own price, or unsourced ──
   { id: "pm-m03-price", kind: "pm", ...FED,
     answers: ["YES at 88 cents that the Fed holds at the January 27 meeting. My odds: 88%, which is what the market prices.", "December CPI came in at 0.2% (BLS, Dec 11).", "A January CPI print above 0.4% before January 27."],
@@ -147,7 +157,24 @@ const stubModel = (kind: "pm" | "perp"): ModelFn => async () => JSON.stringify({
   data_sources: { state: "present", value: "stub" }, oracle_source: { state: "present", value: "stub" }, confidence: { state: "unknown" },
 })
 
-type Row = { id: string; arm: "form" | "title"; kind: string; verdict: string | null; risk: number | null; codes: string[]; unknown: string[]; expect_fires: string[]; expect_quiet: string[]; met: boolean; misses: string[] }
+/** The probability_basis absent quotes in the raw model output: the sentence each reading called an unsourced odds claim. */
+export function probabilityQuotes(raw: unknown): string[] {
+  let samples: unknown = raw
+  try { if (typeof raw === "string") samples = JSON.parse(raw) } catch { return [] }
+  const out = new Set<string>()
+  for (const one of Array.isArray(samples) ? samples : [samples]) {
+    const t = typeof one === "string" ? one : JSON.stringify(one ?? null)
+    const i = t.indexOf("{"), j = t.lastIndexOf("}")
+    if (i < 0 || j <= i) continue
+    try {
+      const pb = (JSON.parse(t.slice(i, j + 1)) as Record<string, unknown>)?.probability_basis as Record<string, unknown> | undefined
+      if (pb && pb.state === "absent" && typeof pb.quote === "string") out.add(pb.quote)
+    } catch { /* an unparseable sample has no quote to report */ }
+  }
+  return [...out]
+}
+
+type Row = { id: string; arm: "form" | "title"; kind: string; verdict: string | null; risk: number | null; codes: string[]; unknown: string[]; m03_quotes: string[]; expect_fires: string[]; expect_quiet: string[]; met: boolean; misses: string[] }
 
 async function main() {
   const rows: Row[] = []
@@ -162,14 +189,16 @@ async function main() {
       const text = renderIntentText(intent)
       if (DRY) { console.log(`\n── ${c.id} [${arm}] ──\n${text}`); continue }
       const model = STUB ? stubModel(c.kind) : live
-      const { result } = c.kind === "perp" ? await runVerifyPerpTradeDetailed(text, model) : await runVerifyPmTradeDetailed(text, model)
+      const { result, raw } = c.kind === "perp" ? await runVerifyPerpTradeDetailed(text, model) : await runVerifyPmTradeDetailed(text, model)
       const r = result as unknown as Record<string, unknown>
       const codes = (Array.isArray(r.flags) ? r.flags : []).map((f) => (f && typeof f === "object" ? String((f as { code?: unknown }).code) : String(f)))
       const unknown = Array.isArray(r.unknown_fields) ? (r.unknown_fields as string[]) : []
       const misses = arm === "title" ? [] : [...c.fires.filter((x) => !codes.includes(x)).map((x) => `${x} did not fire`), ...c.quiet.filter((x) => codes.includes(x)).map((x) => `${x} fired`), ...(c.notPass && r.verdict === "PASS" ? ["passed, must not"] : [])]
-      rows.push({ id: c.id, arm, kind: c.kind, verdict: r.in_scope === false ? "OUT_OF_SCOPE" : (r.verdict as string) ?? null, risk: typeof r.risk_score === "number" ? r.risk_score : null, codes, unknown, expect_fires: c.fires, expect_quiet: c.quiet, met: misses.length === 0, misses })
+      const m03_quotes = probabilityQuotes(raw)
+      rows.push({ id: c.id, arm, kind: c.kind, m03_quotes, verdict: r.in_scope === false ? "OUT_OF_SCOPE" : (r.verdict as string) ?? null, risk: typeof r.risk_score === "number" ? r.risk_score : null, codes, unknown, expect_fires: c.fires, expect_quiet: c.quiet, met: misses.length === 0, misses })
       const last = rows[rows.length - 1]
       console.log(`${last.met ? "met " : "MISS"}  ${c.id.padEnd(20)} ${arm.padEnd(5)} ${String(last.verdict).padEnd(12)} risk ${String(last.risk).padEnd(4)} ${codes.join(",") || "-"}${unknown.length ? `  unknown:${unknown.join(",")}` : ""}${misses.length ? `  <- ${misses.join("; ")}` : ""}`)
+      if (codes.includes("DJZS-M03")) for (const q of m03_quotes) console.log(`        M03 quote: "${q}"`)
     }
   }
   if (DRY) return
