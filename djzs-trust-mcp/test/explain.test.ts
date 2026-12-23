@@ -81,6 +81,8 @@ for (const kind of ["perp", "pm"] as const) {
   check("an unsettled fact carries no value", !("value" in e.fields_read.find((f) => f.field === "leverage")!))
   check("a long value is cut to 400 characters", String(e.fields_read.find((f) => f.field === "thesis_statement")?.value).length === 400)
   const odd = explainVerdict("perp", { ...input, stop_loss: { state: "present", value: { nested: 1 } } } as unknown as AuditInput, [])
+  const list = explainVerdict("perp", { ...input, data_sources: { state: "present", value: [{ toString: 1 }, "ETF flows"] } } as unknown as AuditInput, [])
+  check("a list keeps its plain items only and never throws", JSON.stringify(list.fields_read.find((f) => f.field === "data_sources")?.value) === '["ETF flows"]')
   check("a value that is not plain is left out", !("value" in odd.fields_read.find((f) => f.field === "stop_loss")!))
 }
 

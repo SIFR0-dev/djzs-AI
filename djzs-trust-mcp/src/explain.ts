@@ -59,7 +59,7 @@ function plain(v: unknown): FieldRead["value"] | undefined {
   if (typeof v === "string") return clip(v)
   if (typeof v === "number") return Number.isFinite(v) ? v : undefined
   if (typeof v === "boolean") return v
-  if (Array.isArray(v)) return v.slice(0, MAX_LIST_ITEMS).map((x) => clip(String(x)))
+  if (Array.isArray(v)) return v.filter((x): x is string | number | boolean => ["string", "number", "boolean"].includes(typeof x)).slice(0, MAX_LIST_ITEMS).map((x) => clip(String(x)))
   return undefined
 }
 
