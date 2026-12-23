@@ -50,6 +50,7 @@ Free audit, 5 per wallet per UTC day. No funds move. Nothing is attested.
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `kind`   | `"pm"` for a prediction-market bet, `"perp"` for a perp or spot trade. Anything else: `400 bad_kind`.                                                                                                                                         |
 | `intent` | A JSON object, at most 4096 bytes serialized. `{ "thesis": "..." }` is enough. Other keys are allowed and are read too.                                                                                                                       |
+| `bracket` | Optional, `perp` only: the trade's numbers, for the unscored [trade math](free-check.md#trade-math).                                                                                                                                          |
 | `anon`   | Exactly 32 lowercase hex characters (`openssl rand -hex 16`). Keep one per agent. Fresh ids do not get around the global daily cap (default 200 free checks across all callers); once it is reached, every caller gets `429` until 00:00 UTC. |
 
 **What the check reads.** The intent is rendered to text before extraction: a string as is; an object as one `key: value` line per key, keys sorted. `intent_sha256` is `0x` + sha256 of that text (`djzs-trust-mcp/src/engine-adapter.ts`, `renderIntentText`).
@@ -71,6 +72,7 @@ Free audit, 5 per wallet per UTC day. No funds move. Nothing is attested.
 | `fields_read`                  | Every fact the ruleset reads: `field`, `state` (`present`, `absent` or `unknown`) and, when present, the `value` the check read. A value can paraphrase your text.        |
 | `rules`                        | Every live rule: `code`, `name`, `severity`, `weight`, `fired`, and `unsettled_inputs`, the facts it reads that were not settled. `fired: false` with an unsettled input means the rule could not fire, not that it was cleared. |
 | `extraction_model`             | The model that read the text. The verdict is computed without a model.                                                                                                    |
+| `trade_math`                   | Only when `bracket` was sent: level order, break-even, liquidation and entry gap. [Below](free-check.md#trade-math).                                                      |
 | `verdict_hash`                 | Recomputable fingerprint: [Verdicts](../concepts/verdicts.md#the-verdict-hash).                                                                                           |
 | `intent_sha256`                | Binding key for the exact text checked.                                                                                                                                   |
 | `intent_hash`                  | The EIP-712 key the paid route would attest, or `null` when the intent lacks the fields it needs (a bare `thesis` gives `null`).                                          |
@@ -110,6 +112,33 @@ A `WAIT` carries one `unsettled` entry per field in `unknown_fields`, in the sam
 
 The sentences are located, never written: one appears only when a reading's quote or value matches it, exactly or, for a paraphrase, by most of its words. The field comes from the readings the check already ran. It is not part of the verdict or `verdict_hash`, and the paid routes do not return it.
 
+### Trade math
+
+The perp ruleset scores the reasoning, not the numbers. Send `bracket` with `kind: "perp"` and the answer adds `trade_math`. It is never scored: the verdict, `risk_score` and `verdict_hash` are the same with or without it. Source: `djzs-trust-mcp/src/trade-math.ts`.
+
+```json
+{
+  "kind": "perp",
+  "anon": "<32 lowercase hex characters, kept by the caller>",
+  "market_url": "https://app.hyperliquid.xyz/trade/BTC",
+  "intent": { "thesis": "<the thesis in plain words>" },
+  "bracket": { "side": "short", "entry": 48500, "stop": 50435, "target": 47478, "taker_fee_bps": 4.5, "leverage": 10, "margin_mode": "isolated" }
+}
+```
+
+`side`, `entry`, `stop` and `target` are required. Optional: `taker_fee_bps`, `hit_rate_pct`, `funding_rate_8h` with `sigma_annual`, `leverage`, `margin_mode` (`isolated` or `cross`) and `position` (`new`, the default, or `open`). The numbers are not part of the intent, so a wallet does not sign them, and they are not compared with the thesis text.
+
+| Field           | Meaning |
+| --------------- | ------- |
+| `levels`        | `ok`, or `invalid` with the order the side needs. On an `open` position a trailing stop past the entry is `ok`. |
+| `breakeven`     | `pstar_pct` is the hit rate the bracket needs to break even. `p0_pct` is how often the target prints first with no drift. `fees_included` is `false` when no fee was sent. Not computed for an `open` position. |
+| `liquidation`   | `price`, `distance_pct` from the entry, and `stop_beyond_liquidation`: `true` means the position is liquidated before the stop. Only for a new isolated position, with `leverage` and a Hyperliquid `market_url`. Cross margin and open positions answer `cannot_tell`; leverage over the venue's maximum answers `not_offered`. |
+| `entry_vs_mark` | `entry_gap_pct`, the entry against the live mark, with `read_at`. Needs a Hyperliquid `market_url`. |
+
+The liquidation price is an estimate from Hyperliquid's published formula at its first margin tier. It leaves out fees and funding. The venue's own number is the one that counts.
+
+The MCP tool `check_thesis` does not take `bracket`.
+
 ## From an MCP client
 
 The MCP server has the same check as a tool, `check_thesis`, for clients that cannot sign a payment (a chat app, or a hosted agent runtime). Source: `djzs-trust-mcp/src/free-check-tool.ts`.
@@ -127,7 +156,7 @@ All MCP callers share one daily allowance (60 checks per UTC day by default, the
 
 | Status | `error`                                                                                                            | When                                                                                     |
 | ------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| 400    | `invalid_json`, `bad_kind`, `missing_intent`, `bad_anon_id`, `bad_address`, `bad_signature_format`, `day_mismatch` | The request is malformed. `day_mismatch` returns the server's `day`.                     |
+| 400    | `invalid_json`, `bad_kind`, `missing_intent`, `bad_anon_id`, `bad_address`, `bad_signature_format`, `day_mismatch`, `bad_bracket` | The request is malformed. `day_mismatch` returns the server's `day`.                     |
 | 401    | `bad_signature`                                                                                                    | The signature does not recover to `address`; the answer includes `signed_text_expected`. |
 | 413    | `intent_too_large`                                                                                                 | The intent is over 4096 bytes.                                                           |
 | 429    | `wallet_quota_exhausted`                                                                                           | This id or wallet used today's checks.                                                   |
