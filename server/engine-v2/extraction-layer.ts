@@ -42,6 +42,15 @@ export type ModelFn = (prompt: string) => Promise<string>;
  *   letting an incidental "%" in an unrelated field unlock it. The verbatim-quote gate remains the
  *   evidence requirement. Also: probability_basis absent quote must be ONE contiguous span.
  *   Evidence: tests/out/q2-live-2026-09-02-*.json (before) and the v1.1 re-run (after).
+ * v1.2 (2026-12-14, PM prompt only; the perp prompt is untouched) — a market price restated
+ *   with no venue named anywhere in the intent is not a basis. Under v1.1 the prompt listed "the
+ *   market's own pricing" as a verifiable basis and called a thesis that asserts no probability of
+ *   its own vacuously present, so a bare "94%" read as present and M03 stayed silent: the free
+ *   check's M02 regression row read PASS 15 (M04 only) on Dec 3, 4, 10 and 12 against an expected
+ *   FAIL 40 (M03 + M04). Ruling (DJ, 2026-12-14): restating the price is a probability claim. The
+ *   venue may be named in the bet statement, so pm-exec-010 and pm-block-009 ("Bet YES on
+ *   Polymarket ... it's at 92¢") keep their basis and their labels. NOT MEASURED: needs the live
+ *   battery x2 from Damon's terminal before merge.
  * v1.0 — contract as shipped through Worker 821da611.
  *
  * LF v1.3 (2026-11-26, perp/spot prompt only; the PM prompt is untouched) — a restatement of the
@@ -53,7 +62,7 @@ export type ModelFn = (prompt: string) => Promise<string>;
  *   the restatement as its ONE contiguous quote. Corpus rows PD1-PD3 and PF4 pin it in
  *   tests/q2-perp-extraction-reliability.ts.
  */
-export const EXTRACTION_CONTRACT_VERSION = "DJZS-X-v1.1" as const; // PM contract — unchanged; measured 100% (09-01) / 97.5% (09-08)
+export const EXTRACTION_CONTRACT_VERSION = "DJZS-X-v1.2" as const; // PM contract — v1.2: a bare market price with no venue named is not a basis (v1.1 measured 100% (09-01) / 97.5% (09-08); v1.2 unmeasured until the battery runs)
 export const EXTRACTION_CONTRACT_VERSION_LF = "DJZS-X-LF-v1.3" as const; // perp/spot contract — thesis_statement (quote-gated absent); v1.3: a restatement of the trade is not a reason
 
 export interface ExtractionResult {
@@ -154,6 +163,11 @@ Rules you must obey:
     support at all. A documented pattern in the resolution source itself ("this designation
     preceded every prior approval on the docket") is NOT a forecasting track record; it is
     checkable evidence.
+    A MARKET PRICE restated in the reasoning ("it's at 94%", "the market has it at 92 cents") IS
+    a probability assertion, never "no probability asserted". It counts as the market's own
+    pricing (a verifiable basis) only when the intent names the venue it trades on, in the bet
+    statement or the reasoning (Kalshi, Polymarket, CME FedWatch). A bare price with no venue
+    named anywhere in the intent is NOT a basis: mark absent and quote the price sentence.
     For THIS FIELD ONLY, absent carries evidence and MUST be emitted as:
       {"state":"absent","quote":"<ONE contiguous verbatim span from the intent — the unsourced assertion. Never join two spans; pick the single strongest one>"}
     Never absent — these are NOT unsourced assertions:
