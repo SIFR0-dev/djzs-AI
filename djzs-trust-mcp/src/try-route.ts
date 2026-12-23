@@ -36,6 +36,10 @@
  *
  * WHAT WAS READ (2026-12-23). Every verdict, PASS included, carries `fields_read` and `rules` (explain.ts) and the
  * `extraction_model`. Same terms as `unsettled`: after the verdict, unscored, not on the paid routes.
+ *
+ * TRADE MATH (2026-12-23). A perp caller may send `bracket`; the answer then carries `trade_math` (trade-math.ts):
+ * level order, break-even, liquidation distance, entry against the live mark. Unscored, and outside the intent, so
+ * intent_sha256, the signature, the extraction, the verdict and verdict_hash do not change.
  */
 import { createPublicClient, http, getAddress, isAddress, verifyMessage as verifyMessageOffline, type Hex } from "viem"
 import { base } from "viem/chains"
@@ -45,7 +49,8 @@ import { runVerifyPerpTradeDetailed } from "./verify-perp-trade"
 import { pipelineOptions, type LanesEnv } from "./lanes"
 import { startSourceCheck, type SourcesBlock } from "./source-check"
 import { startSettlementCheck, type SettlementBlock } from "./settlement-check"
-import { venueOfUrl } from "./try-market-lookup"
+import { venueOfUrl, type Getter } from "./try-market-lookup"
+import { TRY_BRACKET_INPUT, readPerpVenue, tradeMath, type PerpVenueFacts, type TradeMath, type TryBracket } from "./trade-math"
 import { explainUnsettled, type UnsettledField } from "./unsettled"
 import { explainVerdict } from "./explain"
 import { EXTRACTION_MODEL } from "./extraction-model"
@@ -288,9 +293,9 @@ type Runner = (text: string, model: ModelFn) => Promise<{ result: VerifyPmTradeR
 /**
  * `internal.quotaKey` names the quota row and its cap directly, with no signature and no anon id. It exists for
  * callers INSIDE the Worker (the MCP check_thesis tool). The HTTP route never passes it, so nothing a client
- * sends can select it.
+ * sends can select it. `internal.marketGet` replaces the venue read behind `trade_math` (tests).
  */
-export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: ModelFn, internal: { quotaKey?: { id: string; limit: number } } = {}): Promise<Response> {
+export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: ModelFn, internal: { quotaKey?: { id: string; limit: number }; marketGet?: Getter } = {}): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS })
   if (request.method !== "POST") return json({ error: "method_not_allowed", allow: "POST, OPTIONS" }, 405)
 
@@ -321,6 +326,18 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
     intent = { ...intent, market: mu }
   }
   if (JSON.stringify(intent).length > TRY_MAX_INTENT_BYTES) return json({ ok: false, error: "intent_too_large", max_bytes: TRY_MAX_INTENT_BYTES }, 413)
+  // bracket (2026-12-23): numbers for trade_math only. Checked before any quota slot is taken; never merged into the intent.
+  let bracket: TryBracket | null = null
+  if (body.bracket !== undefined) {
+    if (kind !== "perp") return json({ ok: false, error: "bad_bracket", detail: "bracket goes with kind perp" }, 400)
+    const p = TRY_BRACKET_INPUT.safeParse(body.bracket)
+    if (!p.success) {
+      const known = Object.keys(TRY_BRACKET_INPUT.shape)
+      const fields = [...new Set(p.error.issues.map((i) => String(i.path[0] ?? "")).filter((f) => known.includes(f)))]
+      return json({ ok: false, error: "bad_bracket", detail: "bracket needs side (long or short), entry, stop and target as positive numbers, and takes no other keys than those in allowed", fields, allowed: known }, 400)
+    }
+    bracket = p.data
+  }
   const day = utcDay()
   const sha = intentSha256(intent)
   // Two quota keys. A wallet signs (binding address, day, intent); a browser without one sends `anon`.
@@ -387,6 +404,8 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
   // verdict, and both lead the answer. The settlement check reads market rules, so it runs for prediction markets only.
   const sourcesP: Promise<SourcesBlock> = startSourceCheck(env, text)
   const settlementP: Promise<SettlementBlock> | null = kind === "pm" ? startSettlementCheck(env, text) : null
+  const venueP: Promise<PerpVenueFacts | null> =
+    bracket && typeof intent.market === "string" && venueOfUrl(intent.market) === "hyperliquid" ? readPerpVenue(intent.market, internal.marketGet) : Promise.resolve(null)
   let result: VerifyPmTradeResult
   let raw: string
   let input: AuditInput
@@ -446,6 +465,14 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
     }
   }
   const { fields_read, rules } = explainVerdict(kind, input, flags_detail.map((f) => f.code))
+  let trade_math: TradeMath | undefined
+  if (bracket) {
+    try {
+      trade_math = tradeMath(bracket, await venueP)
+    } catch (e) {
+      logFault("try.trade_math", e)
+    }
+  }
   const sources = await sourcesP
   const settlement_check = settlementP ? await settlementP : undefined
   return json(
@@ -464,6 +491,7 @@ export async function handleTryVerdict(request: Request, env: TryEnv, modelFn?: 
       fields_read,
       rules,
       extraction_model: EXTRACTION_MODEL,
+      ...(trade_math ? { trade_math } : {}),
       verdict_hash: typeof result.verdict_hash === "string" ? result.verdict_hash : null,
       intent_sha256: sha,
       intent_hash,
