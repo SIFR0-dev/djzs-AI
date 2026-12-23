@@ -114,6 +114,11 @@ check(31, "the score note is on the sample card and never folded away on a phone
     !!b && missing.length === 0 && has(claim) && want.length > 0 && rows.join() === want.join() && card.includes("not a price forecast"),
     [...missing, ...(has(claim) ? [] : ["claim"]), ...(rows.join() === want.join() ? [] : [`${rows.join()} vs ${want.join()}`])].join(", ") || card.slice(0, 120))
 }
+// Loading a sample or finishing a check changes what sits above the verdict (the form opens, the log line clears). The page
+// moves to the verdict on the next frame, once that is done; moving at once left the verdict off the screen.
+check(35, "the page moves to a verdict only after the form above it has settled",
+  html.includes('requestAnimationFrame(() => { scrollToEl($("out")); v.focus({ preventScroll: true }); });') && html.split('scrollToEl($("out"))').length === 2)
+
 // The receipt on the home page is the sample /verify opens with.
 {
   const verify = readFileSync(fileURLToPath(new URL("../../site/verify.html", import.meta.url)), "utf8")

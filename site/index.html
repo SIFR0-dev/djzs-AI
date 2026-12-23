@@ -914,8 +914,9 @@ function renderVerdict(b, prev, ex, stay){
   ls.innerHTML = ex ? `<span class="ok">EX</span><span class="v">Example loaded, with the answer the check gave it. Edit it and check it yourself, or press <b>Clear</b> and paste your own.</span>` : st === "refused" ? `<span class="dd">--</span><span class="v">Last check was skipped. Pick the right kind, or name the venue, then check again.</span>` : `<span class="dd">--</span><span class="v">Last check: <b>${esc(b.verdict)}</b>, reasoning risk ${esc(String(b.risk_score))}. Edit the thesis, then check again.</span>`;
   ls.hidden = kind !== state.kind; // the answer can arrive after a change of trade type; it is not the other draft's last check
   if (stay) return;   // someone still writing keeps the cursor and the place; the line by the button says the answer is below
-  scrollToEl($("out"));
-  v.focus({ preventScroll: true });
+  // The caller still changes what sits above the verdict (the form opens, the log line clears). Move once that is done, or
+  // the page stops short of the answer: a smooth scroll keeps the target it started with.
+  requestAnimationFrame(() => { scrollToEl($("out")); v.focus({ preventScroll: true }); });
 }
 
 // ── the receipt's two named fields follow the kind of the last check: a market id and YES/NO, or an instrument and LONG/SHORT.
