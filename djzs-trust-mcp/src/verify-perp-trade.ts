@@ -14,6 +14,7 @@ import { extractConsensus, SCOPE_SPLIT_REASON, type PipelineOptions } from "./la
 import { runDeterministicAudit } from "../../server/engine-v2/deterministic-engine";
 import { SCHEMA_VERSION, WEIGHTS_HASH, TAXONOMY_HASH } from "@shared/audit-schema";
 import { z } from "zod";
+import type { AuditInput } from "../../server/engine-v2/audit-input-schema";
 import { BREAKEVEN_MIN_EDGE_E4, breakevenFloor } from "./floor";
 
 /**
@@ -118,7 +119,8 @@ export async function runVerifyPerpTrade(
 
 /**
  * The same pipeline, also returning the three raw readings it was decided from. The free /try
- * route reads them to name the sentence a WAIT is about (unsettled.ts); every paid transport calls
+ * route reads them to name the sentence a WAIT is about (unsettled.ts), and the merged facts to list
+ * what was read (explain.ts); every paid transport calls
  * runVerifyPerpTrade, whose output this does not change.
  */
 export async function runVerifyPerpTradeDetailed(
@@ -126,7 +128,7 @@ export async function runVerifyPerpTradeDetailed(
   modelFn: ModelFn,
   bracket?: PerpBracket,
   opts: PipelineOptions = {},
-): Promise<{ result: VerifyPerpTradeResult; raw: string }> {
+): Promise<{ result: VerifyPerpTradeResult; raw: string; input: AuditInput }> {
   // opts = {} is extractAuditInputConsensus(intent, modelFn, 3, "perp"), the call made here before DJZS-LANES-v0.1.
   const r = await extractConsensus(intent, modelFn, "perp", opts);
 
@@ -142,6 +144,7 @@ export async function runVerifyPerpTradeDetailed(
         ...(r.lanes ? { lanes: r.lanes } : {}),
       },
       raw: r.raw,
+      input: r.input,
     };
   }
 
@@ -157,6 +160,7 @@ export async function runVerifyPerpTradeDetailed(
         verdict: null,
       },
       raw: r.raw,
+      input: r.input,
     };
   }
   r.input.audit_context = "perp";
@@ -209,5 +213,5 @@ export async function runVerifyPerpTradeDetailed(
   }
   // DJZS-LANES-v0.1 enforce only: which lanes read the thesis and what they split on. Absent otherwise.
   if (r.lanes) response.lanes = r.lanes;
-  return { result: response, raw: r.raw };
+  return { result: response, raw: r.raw, input: r.input };
 }

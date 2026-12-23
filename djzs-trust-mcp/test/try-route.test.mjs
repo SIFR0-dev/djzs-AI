@@ -348,5 +348,25 @@ check(2, "the text names the cap and that nothing moves", TRY_MESSAGE_FORMAT.inc
   check(73, "a wallet signs the intent with market added; the bare intent's signature is refused", signedMerged.status === 200 && signedBare.status === 401 && signedBare.body.error === "bad_signature")
 }
 
+// ── what was read (2026-12-23): every verdict lists the facts and rules; the scored part of the answer is unchanged ──
+{
+  const env = { TELEMETRY: fakeD1(), SETTLEMENT_CHECK: "off" }
+  const THESIS = "Short BTC-PERP near 48,500, out above 50,435, target 47,478. Spot ETFs lost 216.6M USD on Dec 21."
+  const PERP = {
+    ...PM_EXTRACTION, audit_context: "perp", leverage: { state: "unknown" }, position_size: { state: "unknown" },
+    stop_loss: { state: "present", value: 50435 }, take_profit: { state: "present", value: 47478 },
+    invalidation_condition: { state: "present", value: "above 50,435" }, data_sources: { state: "present", value: ["ETF flows"] },
+    thesis_statement: { state: "present", value: "spot ETF outflows" },
+  }
+  const r = await j(await handleTryVerdict(post({ kind: "perp", intent: { thesis: THESIS }, anon: "f".repeat(32) }), env, stubModel(PERP)))
+  const b = r.body
+  check(74, "a PASS lists nine facts and four rules, none fired", b.verdict === "PASS" && b.risk_score === 0 && b.fields_read.length === 9 && b.rules.length === 4 && b.rules.every((x) => x.fired === false), JSON.stringify(b).slice(0, 200))
+  check(75, "S01 on that PASS names leverage and size as unsettled", b.rules.find((x) => x.code === "DJZS-S01").unsettled_inputs.join() === "leverage,position_size")
+  check(76, "the verdict_hash is the one main gives the same reading", b.verdict_hash.startsWith("0xce835843fd"), b.verdict_hash)
+  check(77, "the answer names the extraction model", b.extraction_model === "claude-sonnet-4-6")
+  const pm = await j(await handleTryVerdict(post({ kind: "pm", intent: PM_INTENT, anon: "f".repeat(32) }), env, stubModel(PM_EXTRACTION)))
+  check(78, "a prediction-market FAIL marks the rules that fired", pm.body.verdict === "FAIL" && pm.body.rules.filter((x) => x.fired).map((x) => x.code).sort().join() === pm.body.flags_detail.map((x) => x.code).sort().join())
+}
+
 console.log(`\n${pass} passed, ${failures.length} failed`)
 if (failures.length) { console.log(failures.join("\n")); process.exit(1) }

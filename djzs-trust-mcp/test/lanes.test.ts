@@ -16,6 +16,7 @@ import {
   buildOpenAICompatModelFn, extractConsensus, laneMode, mergeLanes, pipelineOptions, LANES_CONTRACT, SCOPE_SPLIT_REASON,
   type LaneTelemetry, type PipelineOptions,
 } from "../src/lanes"
+import { EXTRACTION_MODEL } from "../src/extraction-model"
 import { cacheable, extractionCacheKey, type CacheLike } from "../src/extraction-cache"
 import { createEngineAdapter } from "../src/engine-adapter"
 
@@ -217,6 +218,7 @@ const strip = (r: Record<string, unknown>) => { const { lanes: _l, ...rest } = r
   check("cache: the key changes with context, lane setup and text, and holds no intent text",
     [k("pm", "single") !== k("perp", "single"), k("pm", "single") !== k("pm", "enforce:a/b"), k("pm", "single") !== k("pm", "single", INTENT + " "), k("pm", "single").includes("gut")],
     [true, true, true, false])
+  check("cache: the key names the extraction model, so a model change misses", k("pm", "single").includes(`/${EXTRACTION_MODEL}/`), true)
   mem.set(k("pm", "single", "a fresh thesis about the Fed, long enough"), "not json")
   const n2 = { n: 0 }
   await runVerifyPmTrade("a fresh thesis about the Fed, long enough", model(A_READING, n2), opts)
