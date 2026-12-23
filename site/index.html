@@ -63,13 +63,14 @@
   .cert .top,.cert .bot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 16px;padding:14px 24px}.cert .top{border-bottom:1px solid var(--rule)}.cert .bot{border-top:1px solid var(--rule);font-size:var(--s);color:var(--muted);padding:6px 24px}
   .cert .top span:last-child{font-size:var(--s);color:var(--muted)}
   .cert .mid{padding:30px 24px 14px}
-  .cert .big{font-weight:800;font-size:clamp(92px,11.4vw,164px);line-height:.9;letter-spacing:-.06em;color:var(--fail);margin:0 0 26px -.05em}
+  .cert .big{font-weight:800;font-size:clamp(92px,11.4vw,164px);line-height:.9;letter-spacing:-.06em;color:var(--fail);margin:0 0 26px -.05em}.cert[data-state="pass"]{--fail:var(--pass)}.cert[data-state="wait"]{--fail:var(--wait)}
   .cert .risk{display:flex;justify-content:space-between}.cert .risk span:last-child{color:var(--muted)}
-  .bar{height:6px;background:var(--fail);position:relative;margin:12px 0 26px}.bar::after{content:"";position:absolute;left:25%;top:-6px;width:2px;height:18px;background:var(--text)}
+  .cert .claimed{margin:0 0 20px}.cert .note{font-size:var(--s);color:var(--muted);padding:12px 0 6px;border-top:1px solid var(--rule)}
+  .bar{height:6px;background:linear-gradient(90deg,var(--fail) var(--score,100%),var(--rule) 0);position:relative;margin:12px 0 26px}.bar::after{content:"";position:absolute;left:var(--at,25%);top:-6px;width:2px;height:18px;background:var(--text)}
   .cert ul{list-style:none;margin:0;padding:0}.cert li{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--rule)}.cert li span{font-size:var(--s);color:var(--muted)}
   #out{margin:0 0 104px}
   /* a sample FAIL must not stand beside the person's own answer */
-  .hero:has(+ #out:not([hidden])){grid-template-columns:minmax(0,900px);padding-bottom:64px}.hero:has(+ #out:not([hidden])) .cert{display:none}
+  .hero:has(+ #out:not([hidden])){grid-template-columns:minmax(0,900px);padding-bottom:64px}.hero:has(+ #out:not([hidden])) .cert,#idea:has(#terms:not([hidden])) + .cert{display:none}
 
   /* one idea, one section */
   .sec{border-top:1px solid var(--rule);padding:112px 0}
@@ -252,16 +253,8 @@
       </div>
     </section>
 
-    <aside class="cert" id="cert" aria-label="A recorded check: FAIL">
-      <p class="top"><span>Kalshi, Fed decision in Jan 2027</span><span>Sample, checked 2026-12-11</span></p>
-      <div class="mid">
-        <p class="big">FAIL</p>
-        <p class="risk"><span>Reasoning risk 100</span><span>fails at 25</span></p>
-        <div class="bar" aria-hidden="true"></div>
-        <ul><li>No way to be wrong<span>critical</span></li><li>Off the market's terms<span>critical</span></li><li>Odds with no source<span>high</span></li><li>Agreement is not an edge<span>medium</span></li></ul>
-      </div>
-      <div class="bot"><p>verdict_hash 0xe3b9d790…923e8</p><button type="button" class="linkbtn" id="cert-open">See the whole check</button></div>
-    </aside>
+    <!-- The hero sample. certCard() prints the `headline` record below, so refreshing the samples refreshes this card. -->
+    <aside class="cert" id="cert" hidden></aside>
     </div>
 
     <section class="step" id="out" hidden aria-labelledby="s3">
@@ -581,8 +574,9 @@ if (new URLSearchParams(location.search).get("kind") === "perp") { openWriter();
 // ── the three examples. Sample theses on real markets, each carrying the answer the live check gave for that exact
 // text, recorded unchanged. Loading one calls nothing and uses no free check. Past `closes` none is offered.
 const EX = (() => { try { return JSON.parse($("examples-data").textContent); } catch { return null; } })();
-const exampleList = EX && Array.isArray(EX.examples) && new Date().toISOString().slice(0, 10) <= EX.closes ? EX.examples : [];
-const isExampleText = (t) => exampleList.some((e) => e.thesis === t);
+const allExamples = EX && Array.isArray(EX.examples) ? EX.examples : [];
+const exampleList = allExamples.length && new Date().toISOString().slice(0, 10) <= EX.closes ? allExamples : [];
+const isExampleText = (t) => allExamples.some((e) => e.thesis === t);
 const exButtons = () => document.querySelectorAll("#ex-row button[data-ex]");
 // Text the page itself put in the box (a sample, or a market starter left unedited) may be replaced. A person's own text never is.
 const replaceable = (t) => !t || isExampleText(t) || t === state.starter;
@@ -598,10 +592,26 @@ function initExamples(){
   $("starts").hidden = shown === 0;
   for (const c of document.querySelectorAll("#starts [data-start]")) { const ex = exampleList.find((e) => e.id === c.dataset.start); c.hidden = !ex; if (ex) c.addEventListener("click", () => { showDemo(ex); loadExample(ex, "run-log"); }); }
   if (shown) showDemo(exampleList[0]);
-  // The hero prints the headline sample. Its button opens that whole check while the sample is still offered.
-  const cert = exampleList.find((e) => e.id === "headline");
-  $("cert-open").hidden = !cert;
-  if (cert) $("cert-open").addEventListener("click", () => loadExample(cert, "mkt-log"));
+  // The hero prints the headline sample with its day on it, past `closes` too. Its button opens that whole check.
+  const cert = allExamples.find((e) => e.id === "headline"), card = $("cert");
+  if (!cert) return;
+  card.innerHTML = certCard(cert, EX.checked);
+  card.dataset.state = cert.body.verdict.toLowerCase();
+  card.setAttribute("aria-label", `A recorded check: ${cert.body.verdict}`);
+  card.hidden = false;
+  $("cert-open").addEventListener("click", () => loadExample(cert, "mkt-log"));
+}
+// The hero card, printed from the record alone: the market, the day, the answer, and the claim that was judged (the record's
+// own "The story:" line). Nothing here is typed by hand, so the card and the record cannot disagree.
+function certCard(ex, day){
+  const b = ex.body, claim = /The story: .+$/.exec(ex.story || ""), line = LINE[ex.kind];
+  const why = b.flags_detail.map((f) => `<li>${esc((FLAG[f.name] && FLAG[f.name].name) || plain(f.code, f.name))}<span>${esc(f.severity.toLowerCase())}</span></li>`).join("");
+  return `<p class="top"><span>${esc(ex.where.replace(/ \([^()]*\)$/, ""))}</span><span>Sample, checked ${esc(day)}</span></p>`
+    + `<div class="mid"><p class="big">${esc(b.verdict)}</p>${claim ? `<p class="claimed">${esc(claim[0])}</p>` : ""}`
+    + `<p class="risk"><span>Reasoning risk ${esc(b.risk_score)}</span><span>fails at ${line}</span></p>`
+    + `<div class="bar" style="--score:${Math.min(100, Number(b.risk_score) || 0)}%;--at:${line}%" aria-hidden="true"></div>`
+    + `<ul>${why}</ul><p class="note">${RISK_MEANS}</p></div>`
+    + `<div class="bot"><p>verdict_hash ${esc(b.verdict_hash.slice(0, 10))}…${esc(b.verdict_hash.slice(-5))}</p><button type="button" class="linkbtn" id="cert-open">See the whole check</button></div>`;
 }
 // The hero prints the chosen sample as a terminal would: its recorded answer, nothing added. Switching calls nothing.
 function showDemo(ex){
@@ -1342,8 +1352,8 @@ async function readLink(){
   try {
     const look = await readMarket(raw);
     if ($("mkt-url").value.trim() !== raw) return;
-    if (!look || look.reached === false) { log("mkt-log", "The venue could not be reached just now. Try again in a moment, or write the thesis yourself below.", "xx"); return; }
-    if (!look.found) { log("mkt-log", /polymarket\.us/i.test(raw) ? "Polymarket's public record has no market at this polymarket.us link. Write the thesis yourself below and name the market in it." : /hyperliquid/i.test(raw) ? "Hyperliquid lists no perp at this link. Only main perps are read, not spot pairs or builder markets." : "No market at this link on Kalshi or Polymarket. Check the link, or write the thesis yourself below.", "xx"); return; }
+    if (!look || look.reached === false) { log("mkt-log", "The venue could not be reached just now. Try again in a moment, or write the thesis yourself below.", "xx"); openWriter(); return; }
+    if (!look.found) { log("mkt-log", /polymarket\.us/i.test(raw) ? "Polymarket's public record has no market at this polymarket.us link. Write the thesis yourself below and name the market in it." : /hyperliquid/i.test(raw) ? "Hyperliquid lists no perp at this link. Only main perps are read, not spot pairs or builder markets." : "No market at this link on Kalshi or Polymarket. Check the link, or write the thesis yourself below.", "xx"); openWriter(); return; }
     const m = look.market, kind = m.venue === "hyperliquid" ? "perp" : "pm";
     // A link of the other trade type opens in that type's draft. The draft it was pasted over keeps its own link.
     const from = state.kind;

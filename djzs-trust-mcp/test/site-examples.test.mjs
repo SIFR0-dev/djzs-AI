@@ -92,16 +92,27 @@ check(30, "no em dash on the home page", !html.includes("—"))
 check(31, "the score note is on the sample card and never folded away on a phone",
   /const RISK_MEANS = "[^"]*not a price forecast/.test(html) && html.includes('<p class="k">${RISK_MEANS}</p>'))
 
-// The hero prints the headline sample's recorded answer as static text, so it is a second copy: pin it to the record.
+// The hero prints the headline sample. The page fills the card from the record, so a refreshed sample needs no second edit:
+// no answer may be typed into the markup (32), and the card the page's own code prints is the record's (33).
 {
-  const cert = /<aside class="cert"[\s\S]*?<\/aside>/.exec(html)?.[0] ?? ""
-  const b = examples.find((e) => e.id === "headline")?.body
-  const names = [...html.matchAll(/^  ([A-Z_]+):\s+\{ name: "([^"]+)", what:/gm)].reduce((m, [, k, v]) => m.set(k, v), new Map())
-  const rows = [...cert.matchAll(/<li>([^<]+)<span>([a-z]+)<\/span><\/li>/g)].map((m) => `${m[1]}|${m[2]}`)
-  const want = (b?.flags_detail ?? []).map((f) => `${names.get(f.name)}|${f.severity.toLowerCase()}`)
-  check(32, "the hero's verdict, score, failing line, day and hash are the headline sample's record",
-    !!b && cert.includes(`<p class="big">${b.verdict}</p>`) && cert.includes(`Reasoning risk ${b.risk_score}<`) && cert.includes(`fails at ${PM_FAIL_THRESHOLD}<`) && cert.includes(`checked ${data.checked}<`) && cert.includes(`${b.verdict_hash.slice(0, 10)}…${b.verdict_hash.slice(-5)}<`))
-  check(33, "the hero's reasons are the record's, in order, under the page's own names", want.length > 0 && rows.join() === want.join(), `${rows.join()} vs ${want.join()}`)
+  const aside = /<aside class="cert"[^>]*>([\s\S]*?)<\/aside>/.exec(html)
+  check(32, "the hero card is empty in the markup and printed from the headline record", !!aside && aside[1].trim() === "" && / hidden>/.test(aside[0])
+    && html.includes('allExamples.find((e) => e.id === "headline")') && html.includes("card.innerHTML = certCard(cert, EX.checked)"))
+  const src = [/^function esc\(s\)\{.*$/m, /^function plain\(code, name\)\{.*$/m, /^const LINE = .*$/m, /^const RISK_MEANS = .*$/m, /^const FLAG = \{[\s\S]*?^\};/m, /^function certCard\(ex, day\)\{[\s\S]*?^\}/m].map((re) => re.exec(html)?.[0] ?? "")
+  const ex = examples.find((e) => e.id === "headline"), b = ex?.body
+  let card = ""
+  try { card = new Function(`${src.join("\n")}\nreturn certCard`)()(ex, data.checked) } catch (e) { card = `not printed: ${e.message}` }
+  const names = new Function(`${src[4]}\nreturn FLAG`)()
+  const has = (s) => card.includes(s.replace(/&/g, "&amp;").replace(/'/g, "&#39;").replace(/"/g, "&quot;"))
+  const rows = [...card.matchAll(/<li>([^<]+)<span>([a-z]+)<\/span><\/li>/g)].map((m) => `${m[1]}|${m[2]}`)
+  const want = (b?.flags_detail ?? []).map((f) => `${names[f.name]?.name.replace(/'/g, "&#39;")}|${f.severity.toLowerCase()}`)
+  const line = ex?.kind === "pm" ? PM_FAIL_THRESHOLD : PERP_FAIL_THRESHOLD
+  const claim = /The story: .+$/.exec(ex?.story ?? "")?.[0] ?? "The story: missing"
+  const missing = Object.entries({ verdict: `<p class="big">${b?.verdict}</p>`, score: `Reasoning risk ${b?.risk_score}<`, line: `fails at ${line}<`, day: `checked ${data?.checked}<`, hash: `${b?.verdict_hash.slice(0, 10)}…${b?.verdict_hash.slice(-5)}<` })
+    .filter(([, v]) => !card.includes(v)).map(([k]) => k)
+  check(33, "the card prints the record's verdict, score, failing line, day, hash, claim and reasons, and says the score is not a price forecast",
+    !!b && missing.length === 0 && has(claim) && want.length > 0 && rows.join() === want.join() && card.includes("not a price forecast"),
+    [...missing, ...(has(claim) ? [] : ["claim"]), ...(rows.join() === want.join() ? [] : [`${rows.join()} vs ${want.join()}`])].join(", ") || card.slice(0, 120))
 }
 // The receipt on the home page is the sample /verify opens with.
 {

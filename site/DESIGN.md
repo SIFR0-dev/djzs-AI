@@ -46,8 +46,9 @@ STRUCTURE & TEXTURE
   verdict is the hero image. Six type sizes (15px smallest). Green is for PASS, status and the one
   primary action on screen; text links are the primary text color, underlined. The header mark is the
   typed `>_`. The path row and boot board are gone from this page; status sits in the footer. The
-  thesis form opens when a person asks for it or pastes a link. The hero verdict is a real sample
-  record, pinned by tests 32 and 33 in djzs-trust-mcp/test/site-examples.test.mjs.
+  thesis form opens when a person asks for it or pastes a link. The hero verdict is the
+  `headline` sample, printed from its record when the page loads, so refreshing the samples refreshes it.
+  Tests 32 and 33 in djzs-trust-mcp/test/site-examples.test.mjs hold that.
 MOTION
 - Minimal and mechanical: type-in reveals, cursor blink, a verdict "stamping" in.
   Linear/instant easing. Nothing bouncy, nothing floaty.
