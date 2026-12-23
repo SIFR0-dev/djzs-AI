@@ -4,7 +4,7 @@ jobs:
   engine-integrity:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 2 } # HEAD~1 needed by q3-verify DUNE_REVERIFY=changed
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
@@ -24,7 +24,7 @@ jobs:
   verdict-rule-contracts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
@@ -33,7 +33,7 @@ jobs:
   worker-builds:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 2 } # HEAD~1 needed by q3-verify DUNE_REVERIFY=changed
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
@@ -150,7 +150,7 @@ jobs:
   q3-integrity:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 2 } # HEAD~1 needed by q3-verify DUNE_REVERIFY=changed
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
