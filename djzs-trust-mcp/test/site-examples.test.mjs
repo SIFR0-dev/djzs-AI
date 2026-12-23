@@ -18,7 +18,7 @@
  *
  * Run: npx tsx test/site-examples.test.mjs
  */
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { intentSha256 } from "../src/engine-adapter.ts"
 import { PM_RESOURCE, PERP_RESOURCE } from "../src/http-x402-bazaar.v2.ts"
@@ -118,6 +118,22 @@ check(31, "the score note is on the sample card and never folded away on a phone
 // moves to the verdict on the next frame, once that is done; moving at once left the verdict off the screen.
 check(35, "the page moves to a verdict only after the form above it has settled",
   html.includes('requestAnimationFrame(() => { scrollToEl($("out")); v.focus({ preventScroll: true }); });') && html.split('scrollToEl($("out"))').length === 2)
+
+// The services page is one click from every page, and the prices the home page quotes are the ones /build charges.
+{
+  const dir = fileURLToPath(new URL("../../site/", import.meta.url))
+  const pages = readdirSync(dir).filter((f) => f.endsWith(".html") && /<nav class="site"/.test(readFileSync(dir + f, "utf8")))
+  const missing = pages.filter((f) => !/<nav class="site"[^>]*>(?:(?!<\/nav>).)*<a href="\/build"[^>]*>Services<\/a>/.test(readFileSync(dir + f, "utf8")))
+  check(36, "every page's top menu links to /build as Services", pages.length >= 10 && missing.length === 0, missing.join(", ") || `only ${pages.length} pages`)
+  const build = readFileSync(dir + "build.html", "utf8")
+  const priced = [...build.matchAll(/<h3>([^<]+)<\/h3>\s*<p class="price">(\$[\d,]+)<small>([^<]+)<\/small>/g)].map((m) => ({ name: m[1], price: m[2], time: m[3] }))
+  const band = /<section class="sec" id="services"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ""
+  const quoted = [...band.matchAll(/<dd>(\$[\d,]+), (\d+) working days<\/dd>/g)].map((m) => `${m[1]} ${m[2]} working days`)
+  const want = ["Readiness audit", "Agent-ready API", "Receipt layer"].map((n) => { const p = priced.find((x) => x.name === n); return p ? `${p.price} ${p.time}` : `${n} missing` })
+  const audit = priced.find((x) => x.name === "Readiness audit")
+  check(37, "the home page quotes /build's own prices and times", quoted.length === 3 && quoted.join() === want.join() && !!audit && band.includes(`${audit.price}, two working days`) && audit.time === "2 working days", `${quoted.join()} vs ${want.join()}`)
+  check(38, "llms.txt lists /build with the audit price", readFileSync(dir + "llms.txt", "utf8").includes("https://djzs.ai/build") && !!audit && readFileSync(dir + "llms.txt", "utf8").includes(`${audit.price} readiness audit`))
+}
 
 // The receipt on the home page is the sample /verify opens with.
 {
