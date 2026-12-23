@@ -75,6 +75,12 @@ jobs:
       - name: "/try: signature binds wallet, day and intent; 5 per wallet, global cap, fail closed without D1"
         run: npx tsx test/try-route.test.mjs
         working-directory: djzs-trust-mcp
+      - name: "free verdict explanation: listed rules match the engine over every state; unsettled facts are named, never shown as cleared"
+        run: npx tsx test/explain.test.ts
+        working-directory: djzs-trust-mcp
+      - name: "free trade math: level order, break-even, liquidation and entry gap; declines rather than guesses; never moves a verdict or hash"
+        run: npx tsx test/trade-math.test.ts
+        working-directory: djzs-trust-mcp
       - name: "/try/markets: open narrative markets only, no sports, no death markets, no side picked; a venue down is an empty list, not an error"
         run: npx tsx test/try-markets.test.mjs
         working-directory: djzs-trust-mcp

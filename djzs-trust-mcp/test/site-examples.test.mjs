@@ -18,7 +18,7 @@
  *
  * Run: npx tsx test/site-examples.test.mjs
  */
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { intentSha256 } from "../src/engine-adapter.ts"
 import { PM_RESOURCE, PERP_RESOURCE } from "../src/http-x402-bazaar.v2.ts"
@@ -91,6 +91,60 @@ check(30, "no em dash on the home page", !html.includes("—"))
 // The sample card folds on a phone. The line that says the score is not a price forecast stays out of the fold (`extra`).
 check(31, "the score note is on the sample card and never folded away on a phone",
   /const RISK_MEANS = "[^"]*not a price forecast/.test(html) && html.includes('<p class="k">${RISK_MEANS}</p>'))
+
+// The hero prints the headline sample. The page fills the card from the record, so a refreshed sample needs no second edit:
+// no answer may be typed into the markup (32), and the card the page's own code prints is the record's (33).
+{
+  const aside = /<aside class="cert"[^>]*>([\s\S]*?)<\/aside>/.exec(html)
+  check(32, "the hero card is empty in the markup and printed from the headline record", !!aside && aside[1].trim() === "" && / hidden>/.test(aside[0])
+    && html.includes('allExamples.find((e) => e.id === "headline")') && html.includes("card.innerHTML = certCard(cert, EX.checked)"))
+  const src = [/^function esc\(s\)\{.*$/m, /^function plain\(code, name\)\{.*$/m, /^const LINE = .*$/m, /^const RISK_MEANS = .*$/m, /^const FLAG = \{[\s\S]*?^\};/m, /^function certCard\(ex, day\)\{[\s\S]*?^\}/m].map((re) => re.exec(html)?.[0] ?? "")
+  const ex = examples.find((e) => e.id === "headline"), b = ex?.body
+  let card = ""
+  try { card = new Function(`${src.join("\n")}\nreturn certCard`)()(ex, data.checked) } catch (e) { card = `not printed: ${e.message}` }
+  const names = new Function(`${src[4]}\nreturn FLAG`)()
+  const has = (s) => card.includes(s.replace(/&/g, "&amp;").replace(/'/g, "&#39;").replace(/"/g, "&quot;"))
+  const rows = [...card.matchAll(/<li>([^<]+)<span>([a-z]+)<\/span><\/li>/g)].map((m) => `${m[1]}|${m[2]}`)
+  const want = (b?.flags_detail ?? []).map((f) => `${names[f.name]?.name.replace(/'/g, "&#39;")}|${f.severity.toLowerCase()}`)
+  const line = ex?.kind === "pm" ? PM_FAIL_THRESHOLD : PERP_FAIL_THRESHOLD
+  const claim = /The story: .+$/.exec(ex?.story ?? "")?.[0] ?? "The story: missing"
+  const missing = Object.entries({ verdict: `<p class="big">${b?.verdict}</p>`, score: `Reasoning risk ${b?.risk_score}<`, line: `fails at ${line}<`, day: `checked ${data?.checked}<`, hash: `${b?.verdict_hash.slice(0, 10)}…${b?.verdict_hash.slice(-5)}<` })
+    .filter(([, v]) => !card.includes(v)).map(([k]) => k)
+  check(33, "the card prints the record's verdict, score, failing line, day, hash, claim and reasons, and says the score is not a price forecast",
+    !!b && missing.length === 0 && has(claim) && want.length > 0 && rows.join() === want.join() && card.includes("not a price forecast"),
+    [...missing, ...(has(claim) ? [] : ["claim"]), ...(rows.join() === want.join() ? [] : [`${rows.join()} vs ${want.join()}`])].join(", ") || card.slice(0, 120))
+}
+// Loading a sample or finishing a check changes what sits above the verdict (the form opens, the log line clears). The page
+// moves to the verdict on the next frame, once that is done; moving at once left the verdict off the screen.
+check(35, "the page moves to a verdict only after the form above it has settled",
+  html.includes('requestAnimationFrame(() => { scrollToEl($("out")); v.focus({ preventScroll: true }); });') && html.split('scrollToEl($("out"))').length === 2)
+
+// The services page is one click from every page, and the prices the home page quotes are the ones /build charges.
+{
+  const dir = fileURLToPath(new URL("../../site/", import.meta.url))
+  const pages = readdirSync(dir).filter((f) => f.endsWith(".html") && /<nav class="site"/.test(readFileSync(dir + f, "utf8")))
+  const missing = pages.filter((f) => !/<nav class="site"[^>]*>(?:(?!<\/nav>).)*<a href="\/build"[^>]*>Services<\/a>/.test(readFileSync(dir + f, "utf8")))
+  check(36, "every page's top menu links to /build as Services", pages.length >= 10 && missing.length === 0, missing.join(", ") || `only ${pages.length} pages`)
+  const build = readFileSync(dir + "build.html", "utf8")
+  const priced = [...build.matchAll(/<h3>([^<]+)<\/h3>\s*<p class="price">(\$[\d,]+)<small>([^<]+)<\/small>/g)].map((m) => ({ name: m[1], price: m[2], time: m[3] }))
+  const band = /<section class="sec" id="services"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ""
+  const quoted = [...band.matchAll(/<dd>(\$[\d,]+), (\d+) working days<\/dd>/g)].map((m) => `${m[1]} ${m[2]} working days`)
+  const want = ["Readiness audit", "Agent-ready API", "Receipt layer"].map((n) => { const p = priced.find((x) => x.name === n); return p ? `${p.price} ${p.time}` : `${n} missing` })
+  const audit = priced.find((x) => x.name === "Readiness audit")
+  check(37, "the home page quotes /build's own prices and times", quoted.length === 3 && quoted.join() === want.join() && !!audit && band.includes(`${audit.price}, two working days`) && audit.time === "2 working days", `${quoted.join()} vs ${want.join()}`)
+  check(38, "llms.txt lists /build with the audit price", readFileSync(dir + "llms.txt", "utf8").includes("https://djzs.ai/build") && !!audit && readFileSync(dir + "llms.txt", "utf8").includes(`${audit.price} readiness audit`))
+}
+
+// The receipt on the home page is the sample /verify opens with.
+{
+  const verify = readFileSync(fileURLToPath(new URL("../../site/verify.html", import.meta.url)), "utf8")
+  const sample = /const SAMPLE=\{([\s\S]*?)\n\};/.exec(verify)?.[1] ?? ""
+  const got = (k) => new RegExp(`\\b${k}:"([^"]+)"`).exec(sample)?.[1] ?? "missing"
+  const card = /<dl class="sheet" id="receipt-sample">[\s\S]*?<\/dl>/.exec(html)?.[0] ?? ""
+  const cut = (h) => `${h.slice(0, 10)}…${h.slice(-6)}`
+  check(34, "the receipt on the home page is the sample on /verify", card.includes(`>${got("verdict")}</b>`) && got("market").startsWith(/<dt>market<\/dt><dd>([^<]+)</.exec(card)?.[1] ?? "missing")
+    && card.includes(cut(got("verdict_hash"))) && card.includes(`/view/${got("eas_uid")}"`) && card.includes(cut(got("eas_uid"))) && card.includes(`/tx/${got("transaction")}"`) && card.includes(cut(got("transaction"))))
+}
 
 // A warning, not a failure: past `closes` the page stops offering the examples, which is honest, and a red
 // build on that day would block unrelated work. It prints on every run until new ones are recorded.

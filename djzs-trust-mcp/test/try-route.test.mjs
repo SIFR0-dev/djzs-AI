@@ -348,5 +348,55 @@ check(2, "the text names the cap and that nothing moves", TRY_MESSAGE_FORMAT.inc
   check(73, "a wallet signs the intent with market added; the bare intent's signature is refused", signedMerged.status === 200 && signedBare.status === 401 && signedBare.body.error === "bad_signature")
 }
 
+// ── what was read (2026-12-23): every verdict lists the facts and rules; the scored part of the answer is unchanged ──
+{
+  const env = { TELEMETRY: fakeD1(), SETTLEMENT_CHECK: "off" }
+  const THESIS = "Short BTC-PERP near 48,500, out above 50,435, target 47,478. Spot ETFs lost 216.6M USD on Dec 21."
+  const PERP = {
+    ...PM_EXTRACTION, audit_context: "perp", leverage: { state: "unknown" }, position_size: { state: "unknown" },
+    stop_loss: { state: "present", value: 50435 }, take_profit: { state: "present", value: 47478 },
+    invalidation_condition: { state: "present", value: "above 50,435" }, data_sources: { state: "present", value: ["ETF flows"] },
+    thesis_statement: { state: "present", value: "spot ETF outflows" },
+  }
+  const r = await j(await handleTryVerdict(post({ kind: "perp", intent: { thesis: THESIS }, anon: "f".repeat(32) }), env, stubModel(PERP)))
+  const b = r.body
+  check(74, "a PASS lists nine facts and four rules, none fired", b.verdict === "PASS" && b.risk_score === 0 && b.fields_read.length === 9 && b.rules.length === 4 && b.rules.every((x) => x.fired === false), JSON.stringify(b).slice(0, 200))
+  check(75, "S01 on that PASS names leverage and size as unsettled", b.rules.find((x) => x.code === "DJZS-S01").unsettled_inputs.join() === "leverage,position_size")
+  check(76, "the verdict_hash is the one main gives the same reading", b.verdict_hash.startsWith("0xce835843fd"), b.verdict_hash)
+  check(77, "the answer names the extraction model", b.extraction_model === "claude-sonnet-4-6")
+  const pm = await j(await handleTryVerdict(post({ kind: "pm", intent: PM_INTENT, anon: "f".repeat(32) }), env, stubModel(PM_EXTRACTION)))
+  check(78, "a prediction-market FAIL marks the rules that fired", pm.body.verdict === "FAIL" && pm.body.rules.filter((x) => x.fired).map((x) => x.code).sort().join() === pm.body.flags_detail.map((x) => x.code).sort().join())
+}
+
+// ── bracket and trade_math (2026-12-23): numbers beside the verdict, never in it ──
+{
+  const env = { TELEMETRY: fakeD1(), SETTLEMENT_CHECK: "off" }
+  const PERP = { ...PM_EXTRACTION, audit_context: "perp", thesis_statement: { state: "present", value: "spot ETF outflows" } }
+  const LINK = "https://app.hyperliquid.xyz/trade/BTC"
+  const HL = [{ universe: [{ name: "BTC", maxLeverage: 40 }] }, [{ markPx: "50000", oraclePx: "50000", funding: "0", openInterest: "1", prevDayPx: "50000", dayNtlVlm: "1" }]]
+  const model = stubModel(PERP)
+  const texts = []
+  const spy = async (...a) => { texts.push(JSON.stringify(a)); return model(...a) }
+  const ask = async (id, extra, marketGet = async () => ({ status: 200, data: HL })) =>
+    j(await handleTryVerdict(post({ kind: "perp", intent: { thesis: "Short BTC-PERP because spot ETFs lost 216.6M USD on Dec 21." }, market_url: LINK, anon: id.repeat(32), ...extra }), env, spy, { marketGet }))
+  const B = { side: "short", entry: 48500, stop: 53350, target: 47478, leverage: 40, margin_mode: "isolated" }
+  const plain = await ask("1", {})
+  const n = texts.length
+  const withB = await ask("1", { bracket: B })
+  const same = ["verdict", "risk_score", "flags", "verdict_hash", "intent_sha256", "intent_hash", "unknown_fields"].every((k) => JSON.stringify(plain.body[k]) === JSON.stringify(withB.body[k]))
+  check(79, "a bracket changes nothing scored, hashed or signed", plain.status === 200 && withB.status === 200 && same && !("trade_math" in plain.body))
+  check(80, "a bracket never reaches the model", JSON.stringify(texts.slice(0, n)) === JSON.stringify(texts.slice(n)))
+  const m = withB.body.trade_math
+  check(81, "a 40x isolated stop 10% away is beyond liquidation, from the venue's own maximum", m.scored === false && m.liquidation.max_leverage === 40 && m.liquidation.stop_beyond_liquidation === true && m.entry_vs_mark.entry_gap_pct === -3, JSON.stringify(m))
+  const down = await ask("1", { bracket: B }, async () => { throw new Error("down") })
+  check(82, "a venue down leaves the verdict and says what was not read", down.body.verdict_hash === plain.body.verdict_hash && down.body.trade_math.liquidation.status === "not_computed" && down.body.trade_math.entry_vs_mark.status === "not_read")
+  const before = model.calls()
+  const typo = await ask("2", { bracket: { ...B, leverge: 3 } }), neg = await ask("2", { bracket: { ...B, stop: -1 } })
+  const pm = await j(await handleTryVerdict(post({ kind: "pm", intent: PM_INTENT, bracket: B, anon: "2".repeat(32) }), env, spy))
+  check(83, "a bad bracket, or one on a pm check, is 400 before any model call", [typo, neg, pm].every((r) => r.status === 400 && r.body.error === "bad_bracket") && neg.body.fields.join() === "stop" && model.calls() === before)
+  const next = await ask("2", {})
+  check(84, "a refused bracket used no slot", next.body.quota.used === 1, JSON.stringify(next.body.quota))
+}
+
 console.log(`\n${pass} passed, ${failures.length} failed`)
 if (failures.length) { console.log(failures.join("\n")); process.exit(1) }

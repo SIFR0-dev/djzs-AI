@@ -42,6 +42,16 @@ STRUCTURE & TEXTURE
   JSON Proof-of-Logic certificate blocks rendered as designed objects with
   syntax color · blinking-cursor accents.
 - Data over decoration: tables, ledgers, verdict stamps. Numbers are the imagery.
+- Home page layout (2026-12-23, index.html only; the other pages keep the rules above). One recorded
+  verdict is the hero image. Six type sizes (15px smallest). Green is for PASS, status and the one
+  primary action on screen; text links are the primary text color, underlined. The header mark is the
+  typed `>_`. The path row and boot board are gone from this page; status sits in the footer. The
+  thesis form opens when a person asks for it or pastes a link. The hero verdict is the
+  `headline` sample, printed from its record when the page loads, so refreshing the samples refreshes it.
+  Tests 32 and 33 in djzs-trust-mcp/test/site-examples.test.mjs hold that.
+- Services (2026-12-23): /build is in every page's top menu as "Services", and the home page carries a services
+  section that leads with the readiness audit. Its prices are /build's; tests 36 to 38 hold the menu, the prices
+  and the llms.txt line. /build has its own share card, og-build.svg rendered to og-build.png.
 MOTION
 - Minimal and mechanical: type-in reveals, cursor blink, a verdict "stamping" in.
   Linear/instant easing. Nothing bouncy, nothing floaty.

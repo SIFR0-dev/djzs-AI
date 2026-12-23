@@ -1784,6 +1784,26 @@ const PAID_ROUTE_RESPONSES = {
                     "It is added to the intent as `market: <url>` (the same as pasting the link into the thesis), so the market-rules check knows which market to read. " +
                     "The venue's terms are NOT added: the thesis must still engage them in your own words. A wallet caller signs the intent with this key included.",
                 },
+                bracket: {
+                  type: "object",
+                  description: "Optional, kind perp only. The trade's numbers. The answer then carries trade_math: level order, break-even hit rate, liquidation distance and the entry against the live mark. " +
+                    "Not scored, not part of the intent or its signature, and not compared with the thesis text. Liquidation and the mark need a Hyperliquid market_url.",
+                  required: ["side", "entry", "stop", "target"],
+                  additionalProperties: false,
+                  properties: {
+                    side: { type: "string", enum: ["long", "short"] },
+                    entry: { type: "number", exclusiveMinimum: 0 },
+                    stop: { type: "number", exclusiveMinimum: 0 },
+                    target: { type: "number", exclusiveMinimum: 0 },
+                    hit_rate_pct: { type: "number", minimum: 1, maximum: 99, description: "Your own probability, in percent, that the target prints before the stop." },
+                    taker_fee_bps: { type: "number", minimum: 0, maximum: 100, description: "Charged on entry and exit. Omitted: fees are left out and fees_included is false." },
+                    funding_rate_8h: { type: "number", minimum: -0.05, maximum: 0.05, description: "Used only with sigma_annual." },
+                    sigma_annual: { type: "number", exclusiveMinimum: 0, maximum: 10 },
+                    leverage: { type: "number", minimum: 1, maximum: 1000 },
+                    margin_mode: { type: "string", enum: ["isolated", "cross"], description: "Only isolated has a liquidation price that one trade decides." },
+                    position: { type: "string", enum: ["new", "open"], description: "open for a trade already on, where a trailing stop may sit past the entry. Default new." },
+                  },
+                },
                 anon: { type: "string", pattern: TRY_ANON_ID_RE.source, description: "Your id for the wallet-free path: 32 lowercase hex characters you generate once and keep (openssl rand -hex 16). Send it without address." },
                 address: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$", description: "Wallet path: the signing address." },
                 day: { type: "string", format: "date", description: "Wallet path: the server's UTC day, from GET /try/quota." },
@@ -1835,6 +1855,34 @@ const PAID_ROUTE_RESPONSES = {
                 type: "array",
                 description: "WAIT only: per unknown field, what the three readings did and which of your sentences they pointed at.",
                 items: { type: "object" },
+              },
+              fields_read: {
+                type: "array",
+                description: "Every fact the ruleset reads, as the check read it. value is present facts only and can paraphrase your text. Not scored.",
+                items: {
+                  type: "object", required: ["field", "state"],
+                  properties: { field: { type: "string" }, state: { type: "string", enum: ["present", "absent", "unknown"] }, value: {} },
+                },
+              },
+              rules: {
+                type: "array",
+                description: "Every live rule. fired false means it did not fire, not that it was cleared: unsettled_inputs names the facts it reads that were not settled.",
+                items: {
+                  type: "object", required: ["code", "fired", "unsettled_inputs"],
+                  properties: {
+                    code: { type: "string" }, name: { type: "string" }, severity: { type: "string" }, weight: { type: "number" },
+                    fired: { type: "boolean" }, unsettled_inputs: { type: "array", items: { type: "string" } },
+                  },
+                },
+              },
+              extraction_model: { type: "string", description: "The model that read the text. The verdict itself is computed without a model." },
+              trade_math: {
+                type: "object",
+                description: "Only when bracket was sent. levels, breakeven, liquidation and entry_vs_mark, each with a status and a reason when it was not computed. Never in the verdict, risk_score or verdict_hash.",
+                properties: {
+                  scored: { type: "boolean", const: false }, basis: { type: "string" }, position: { type: "string", enum: ["new", "open"] },
+                  levels: { type: "object" }, breakeven: { type: "object" }, liquidation: { type: "object" }, entry_vs_mark: { type: "object" },
+                },
               },
               verdict_hash: { type: ["string", "null"] },
               intent_sha256: { type: "string" },

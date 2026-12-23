@@ -53,6 +53,8 @@
 - Recompute any receipt with zero trust in DJZS: https://djzs.ai/verify
 - Scoring rules, verdict formula, both binding contracts: https://djzs.ai/ruleset
 - For agent-framework builders and treasuries (Safe Guard / AgentKit posture): https://djzs.ai/builders
+- Services, fixed price (a $250 readiness audit of your site or API for agents and AI search; MCP + x402 builds;
+  receipt layers; you hold every key): https://djzs.ai/build
 
 ## Taxonomies (frozen)
 

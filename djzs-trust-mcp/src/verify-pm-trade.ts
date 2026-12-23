@@ -20,9 +20,10 @@ import { SCHEMA_VERSION, WEIGHTS_HASH, TAXONOMY_HASH } from "@shared/audit-schem
 import { PM_SCHEMA_VERSION, PM_WEIGHTS_HASH, PM_TAXONOMY_HASH } from "@shared/pm-taxonomy";
 
 import { z } from "zod";
+import { EXTRACTION_MODEL } from "./extraction-model";
+import type { AuditInput } from "../../server/engine-v2/audit-input-schema";
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
-const CLAUDE_MODEL = "claude-sonnet-4-6";
 
 /** The tool's input shape — shared by the MCP registration and the offline harness. */
 export const VERIFY_PM_TRADE_INPUT = {
@@ -48,7 +49,7 @@ export function buildAnthropicModelFn(apiKey: string): ModelFn {
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: CLAUDE_MODEL,
+        model: EXTRACTION_MODEL,
         max_tokens: 1024,
         temperature: 0,
         messages: [{ role: "user", content: prompt }],
@@ -80,14 +81,15 @@ export async function runVerifyPmTrade(
 /**
  * The same pipeline, also returning the three raw readings it was decided from
  * (ConsensusExtractionResult.raw). The free /try route reads them to name the
- * sentence a WAIT is about (unsettled.ts). `result` is the object runVerifyPmTrade
+ * sentence a WAIT is about (unsettled.ts), and the merged facts to list what was read
+ * (explain.ts). `result` is the object runVerifyPmTrade
  * returns, built once, here.
  */
 export async function runVerifyPmTradeDetailed(
   intent: string,
   modelFn: ModelFn,
   opts: PipelineOptions = {},
-): Promise<{ result: VerifyPmTradeResult; raw: string }> {
+): Promise<{ result: VerifyPmTradeResult; raw: string; input: AuditInput }> {
   // opts = {} is extractAuditInputConsensus(intent, modelFn, 3), the call made here before DJZS-LANES-v0.1.
   const r = await extractConsensus(intent, modelFn, undefined, opts);
 
@@ -103,6 +105,7 @@ export async function runVerifyPmTradeDetailed(
         ...(r.lanes ? { lanes: r.lanes } : {}),
       },
       raw: r.raw,
+      input: r.input,
     };
   }
 
@@ -118,6 +121,7 @@ export async function runVerifyPmTradeDetailed(
         verdict: null,
       },
       raw: r.raw,
+      input: r.input,
     };
   }
 
@@ -160,5 +164,5 @@ export async function runVerifyPmTradeDetailed(
   // DJZS-LANES-v0.1 enforce only: which lanes read the thesis and what they split on. Absent otherwise.
   if (r.lanes) response.lanes = r.lanes;
 
-  return { result: response, raw: r.raw };
+  return { result: response, raw: r.raw, input: r.input };
 }
