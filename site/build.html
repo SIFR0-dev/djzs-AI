@@ -51,6 +51,7 @@
   .pack ul{list-style:none;margin:12px 0 0;padding:0;color:var(--muted);font-size:14px}.pack li{padding:3px 0 3px 18px;position:relative}.pack li::before{content:"+";position:absolute;left:0;color:var(--pass)}
   details{margin-top:auto;padding-top:14px;font-size:13.5px}summary{cursor:pointer;color:var(--pass);width:max-content;max-width:100%}summary:hover{color:var(--text)}
   details p{color:var(--muted);margin-top:8px}
+  .pack.wide{grid-column:1/-1}
   .pack .sample{margin:12px 0 0;font-size:14px}
   .pack .eyebrow{margin:0 0 6px;color:var(--muted);font-size:12px;letter-spacing:.12em;text-transform:uppercase}
   @media (min-width:760px){.pack.entry{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto 1fr;column-gap:28px;align-content:start}.pack.entry>:not(ul):not(details){grid-column:1}.pack.entry ul{grid-column:2;grid-row:1/span 5;margin-top:0;align-self:start}.pack.entry details{grid-column:1/-1}}
@@ -152,18 +153,7 @@
           </ul>
           <details><summary>What exactly is built</summary><p>Every paid response carries an EIP-712 hash of the request and an EAS attestation on Base under your own schema, from an attester wallet you control. Plus a static verifier page so a customer, a court or a DAO can recompute the receipt.</p></details>
         </article>
-        <article class="pack">
-          <h3>Business manifest</h3>
-          <p class="price">$400<small>3 working days</small></p>
-          <p class="what">For a local business: an agent shopping for a customer can find you, quote you and book.</p>
-          <ul>
-            <li>Your services, prices, hours and booking method in one signed file</li>
-            <li>Listed in the registry at sifr0.dev</li>
-            <li>No code on your side, one revision included</li>
-          </ul>
-          <details><summary>What exactly is built</summary><p>A signed /.well-known/sifr0.json with your services, prices, hours, booking method and policies, and a registry listing at sifr0.dev.</p></details>
-        </article>
-        <article class="pack">
+        <article class="pack wide">
           <h3>Keep-alive</h3>
           <p class="price">$600<small>a month, optional</small></p>
           <p class="what">I keep it updated and watched after delivery.</p>
