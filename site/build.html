@@ -61,6 +61,8 @@
   @media (min-width:760px){.terms p{border-top:0;border-left:1px solid var(--rule)}.terms p:first-child{border-left:0}}
   .terms b{display:block;color:var(--pass);font-weight:800}
 
+  .deal{margin:22px 0 0}.deal dt{font-weight:800;margin-top:16px}.deal dd{margin:4px 0 0;font-size:15px;max-width:72ch}
+  .deal ul{list-style:none;margin:0;padding:0}.deal li{padding:3px 0}
   .steps{list-style:none;margin:0;padding:0;border:1px solid var(--rule);background:var(--panel)}
   .steps li{display:grid;grid-template-columns:76px 1fr;gap:14px;padding:14px 18px;border-top:1px solid var(--rule);font-size:15.5px}.steps li:first-child{border-top:0}
   .steps b{color:var(--pass);font-weight:800}
@@ -172,10 +174,25 @@
       <h2 id="h-terms">Terms</h2>
       <div class="terms">
         <p><b>Fixed scope</b>Written and signed before any money moves.</p>
-        <p><b>Fixed price</b>Half up front, half on delivery.</p>
+        <p><b>Fixed price</b>Half up front, half when the delivery checks pass.</p>
         <p><b>Your code</b>It lands in a repo you own.</p>
         <p><b>Your keys</b>I never hold a wallet key, an API key or a deploy token.</p>
       </div>
+      <dl class="deal">
+        <dt>What counts as delivered</dt>
+        <dd>
+          <ul>
+            <li><b>Readiness audit:</b> the written report is in your inbox.</li>
+            <li><b>Agent-ready API:</b> an unpaid call is asked for payment, a paid call settles to your wallet, agents can list your tools at the live address, and every discovery file loads.</li>
+            <li><b>Receipt layer:</b> a paid call produces a receipt, and your verifier page confirms it.</li>
+          </ul>
+        </dd>
+        <dt>Fixes after delivery</dt>
+        <dd>For 30 days, if one of those checks stops passing because of what I built, I fix it free.</dd>
+        <dt>Refunds</dt>
+        <dd>Cancel before work starts and you get back everything you paid. If the delivery checks still fail 10 working days after the due date, you can cancel and get the first half back. An audit report that never arrives is refunded in full. Otherwise, once work starts, the first half is not refundable.</dd>
+      </dl>
+      <p class="muted" style="margin-top:14px">The signed scope sheet decides if it and this page differ. The <a href="/terms">site terms</a> cover the audit tools at mcp.djzs.ai, not these packages.</p>
       <p class="muted" style="margin-top:14px">Anything not on the scope sheet is a second engagement, not a surprise.</p>
     </section>
 
@@ -185,14 +202,14 @@
         <li><b>Day 0</b><span>A 30-minute call. I read your API, we sign the scope, the first half is invoiced.</span></li>
         <li><b>Day 3</b><span>Agents can call it on a test address. You try it from Claude or Cursor.</span></li>
         <li><b>Day 7</b><span>Payment works on the test address. The first USDC lands in your wallet, not mine.</span></li>
-        <li><b>Day 10</b><span>Live from your own account, with a runbook. The second half is invoiced.</span></li>
+        <li><b>Day 10</b><span>Live from your own account, with a runbook. We run the delivery checks together. The second half is invoiced when they pass.</span></li>
       </ol>
     </section>
 
     <section id="proof" aria-labelledby="h-proof">
       <h2 id="h-proof">Proof: this exact setup is running now</h2>
       <ul class="proof">
-        <li>Two paid tools for agents, live on Base since 2026-07-13: <a href="https://mcp.djzs.ai/">mcp.djzs.ai</a></li>
+        <li>Two paid tools for agents, live on Base: the first since 2026-07-16, the second since 2026-09-08. <a href="https://mcp.djzs.ai/">mcp.djzs.ai</a></li>
         <li>A public receipt on every paid call since 2026-09-01. Check one yourself: <a href="/verify">djzs.ai/verify</a></li>
         <li>The code is public: <a href="https://github.com/SIFR0-dev/djzs-AI">github.com/SIFR0-dev/djzs-AI</a></li>
       </ul>
