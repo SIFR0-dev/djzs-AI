@@ -21,7 +21,7 @@
     "hono": "^4.13.16",
     "mppx": "^0.17.0",
     "viem": "^2.57.14",
-    "zod": "4.4.3"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.0.0",
