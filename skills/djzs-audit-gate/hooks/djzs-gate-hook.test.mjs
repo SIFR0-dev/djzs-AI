@@ -61,7 +61,7 @@ test("a PASS for another product, side or size does not cover the order", () => 
   const s = fresh();
   audit(s);
   assert.match(order(s, "orders_create", { ...BUY, product_id: "ETH-USD" }).permissionDecisionReason, /names the product ETH-USD/);
-  assert.match(order(s, "orders_create", { ...BUY, quote_size: "5000" }).permissionDecisionReason, /labels the size as "Size: 5000"/);
+  assert.match(order(s, "orders_create", { ...BUY, quote_size: "5000" }).permissionDecisionReason, /labels the size as "Size: 5000 USD"/);
   assert.match(order(s, "orders_create", { product_id: "BTC-USD", side: "SELL", type: "market", base_size: "1", product_type: "FUTURE" }).permissionDecisionReason, /states the side SELL/);
 });
 test("a bare number in the memo is not the size", () => {
@@ -80,13 +80,64 @@ test("a memo with no labelled size and no size from the verdict is denied", () =
 test("a memo that labels two different sizes covers neither", () => {
   const s = fresh();
   audit(s, { memo: "Venue: Coinbase spot. Instrument: BTC-USD. Side: buy. Size: 1 USD. Position size: 20 after adds. Stop: 47,500. Reason: reclaimed its average. Wrong below 47,500." });
-  assert.match(order(s, "orders_create", { ...BUY, quote_size: "20" }).permissionDecisionReason, /labels no other size/);
+  assert.match(order(s, "orders_create", { ...BUY, quote_size: "20" }).permissionDecisionReason, /labels no other size or unit/);
   assert.equal(order(s, "orders_create", { ...BUY, quote_size: "1" }).permissionDecision, "deny");
 });
 test("the same size labelled twice is still one size", () => {
   const s = fresh();
   audit(s, { memo: "BTC-USD, buy. Size: 100 USD. Stop 47,500. Reason: reclaimed its average. Notional: 100. Wrong below 47,500." });
   assert.equal(order(s, "orders_create", BUY), null);
+});
+const one = (unit) => `Venue: Coinbase. Instrument: BTC-USD. Side: buy. Size: 1${unit}. Stop: 47,500. Reason: reclaimed its average. Wrong below 47,500.`;
+test("a size in dollars does not cover a size in the asset", () => {
+  for (const unit of [" USD", "", " dollars", " USDC"]) {
+    const s = fresh();
+    audit(s, { memo: one(unit) });
+    assert.match(order(s, "orders_create", { product_id: "BTC-USD", side: "BUY", type: "limit", limit_price: "50000", base_size: "1" }).permissionDecisionReason, /Size: 1 BTC/);
+  }
+  const s = fresh();
+  run(s, { hook_event_name: "PostToolUse", tool_name: DJZS + "check_thesis", tool_input: { thesis: "BTC-USD buy, reclaimed its average, wrong below 47,500." }, tool_response: { verdict: "PASS", kind: "perp", fields_read: [{ field: "position_size", state: "present", value: 1 }] } });
+  assert.equal(order(s, "orders_create", { product_id: "BTC-USD", side: "BUY", type: "market", base_size: "1" }).permissionDecision, "deny");
+});
+test("a size in the asset does not cover a size in dollars", () => {
+  const s = fresh();
+  audit(s, { memo: one(" BTC") });
+  assert.equal(order(s, "orders_create", { ...BUY, quote_size: "1" }).permissionDecision, "deny");
+  assert.equal(order(s, "orders_create", { product_id: "BTC-USD", side: "BUY", type: "market", base_size: "1" }), null);
+});
+test("a lower-case ticker is still a unit", () => {
+  const s = fresh();
+  audit(s, { memo: one(" btc") });
+  assert.equal(order(s, "orders_create", { ...BUY, quote_size: "1" }).permissionDecision, "deny");
+  assert.equal(order(s, "orders_create", { product_id: "BTC-USD", side: "BUY", type: "market", base_size: "1" }), null);
+});
+test("a size naming another asset does not cover the order", () => {
+  const s = fresh();
+  audit(s, { memo: one(" ETH") });
+  assert.equal(order(s, "orders_create", { product_id: "BTC-USD", side: "BUY", type: "market", base_size: "1" }).permissionDecision, "deny");
+});
+test("futures are sized in contracts, spot is not", () => {
+  const memo = "Venue: Coinbase futures. Instrument: BIT-30JAN27-CDE. Side: buy. Contracts: 2. Stop: 47,500. Reason: reclaimed its average. Wrong below 47,500.";
+  const s = fresh();
+  audit(s, { memo });
+  assert.equal(order(s, "orders_create", { product_id: "BIT-30JAN27-CDE", side: "BUY", type: "market", base_size: "2", product_type: "FUTURE" }), null);
+  const s2 = fresh();
+  audit(s2, { memo: "BTC-USD buy. Size: 2 contracts. Reason: reclaimed its average. Wrong below 47,500." });
+  assert.equal(order(s2, "orders_create", { product_id: "BTC-USD", side: "BUY", type: "market", base_size: "2" }).permissionDecision, "deny");
+});
+test("two units on one figure cover nothing; an ordinary trailing word is not a unit", () => {
+  const s = fresh();
+  audit(s, { memo: "BTC-USD buy. Size: 1 USD. Quantity: 1 BTC. Reason: reclaimed its average. Wrong below 47,500." });
+  assert.equal(order(s, "orders_create", { ...BUY, quote_size: "1" }).permissionDecision, "deny");
+  const s2 = fresh();
+  audit(s2, { memo: "BTC-USD buy. Size: $100 after fees. Reason: reclaimed its average. Wrong below 47,500." });
+  assert.equal(order(s2, "orders_create", BUY), null);
+});
+test("an event-contract spend labelled in contracts is not a dollar spend", () => {
+  const s = fresh();
+  const buy = { orderType: "market", side: "buy", symbol: "KXBTCY-27JAN0100-B47500", outcome: "yes", orderQuoteQty: "25", clientOrderId: "x3" };
+  audit(s, { kind: "pm", tool: "verify_pm_trade", memo: "Kalshi KXBTCY-27JAN0100-B47500, buy Yes. Contracts: 25. Basis: the venue's settlement rule. Wrong if the index prints outside the band." });
+  assert.equal(order(s, "trading_orders_create", buy).permissionDecision, "deny");
 });
 test("a stale PASS does not cover the order", () => {
   const s = fresh();

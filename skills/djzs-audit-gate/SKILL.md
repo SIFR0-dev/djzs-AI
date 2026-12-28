@@ -47,7 +47,8 @@ order: exits and cancels always go through.
   or for what would prove it wrong: take both from the user, as stated.
 - **Write the order into the memo as it will be placed.** The product id, the
   side and the size must appear in the memo exactly as they go to Coinbase,
-  with the size labelled (`BTC-USD`, buy, `Size: 100`). For an edit, name the order id. For an event contract,
+  with the size labelled in the order's own unit: `Size: 100 USD` for a
+  `quote_size`, `Size: 0.001 BTC` or `Contracts: 2` for a `base_size`. For an edit, name the order id. For an event contract,
   name the ticker, the outcome and the spend (`Spend: 25`). The enforcing hook
   matches on these; a bare number is never read as the size.
 - **Hand-off on EXECUTE.** `coinbase_orders_preview`, show the preview, get the

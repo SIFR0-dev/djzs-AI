@@ -59,21 +59,42 @@ function hasCritical(v) {
 
 // Only a number the memo labels as the size counts. A bare number does not: "20-day average",
 // a stop at 47,500 or a target at 53,000 must never stand in for the order's size.
-const SIZE_LABEL = /\b(?:size|spend|notional|amount|quantity|qty|contracts)\b\s*(?:is|of|[:=])?\s*\$?\s*(\d[\d,]*(?:\.\d+)?)/gi;
-function labelledSizes(text) {
+const SIZE_LABEL = /\b(size|spend|notional|amount|quantity|qty|contracts|shares)\b\s*(?:is|of|[:=])?\s*(\$)?\s*(\d[\d,]*(?:\.\d+)?)(?:[ \t]*([A-Za-z][A-Za-z0-9]{1,9}))?/gi;
+const MONEY = { usd: "USD", usdc: "USDC", usdt: "USDT", dollar: "USD", dollars: "USD", eur: "EUR", gbp: "GBP" };
+const COUNT = { contract: "CONTRACTS", contracts: "CONTRACTS", share: "SHARES", shares: "SHARES" };
+
+// The unit a labelled figure carries, or "" when it carries none. A trailing ordinary word
+// ("Size: 1 after adds") is not a unit; a ticker (BTC) or a known unit word is.
+function unitOf(label, dollarSign, token, tickers = []) {
+  const t = String(token || "").toLowerCase();
+  if (MONEY[t]) return MONEY[t];
+  if (COUNT[t]) return COUNT[t];
+  if (token && (token === token.toUpperCase() || tickers.includes(token.toUpperCase()))) return token.toUpperCase();
+  if (dollarSign) return "USD";
+  return COUNT[String(label).toLowerCase()] || "";
+}
+function labelledSizes(text, tickers) {
   return [...String(text).matchAll(SIZE_LABEL)]
-    .map((m) => Number(m[1].replace(/,/g, "")))
-    .filter((n) => Number.isFinite(n));
+    .map((m) => ({ n: Number(m[3].replace(/,/g, "")), unit: unitOf(m[1], m[2], m[4], tickers) }))
+    .filter((x) => Number.isFinite(x.n));
 }
-// One audit covers one size. A memo that labels two different sizes (an entry and a planned
-// add, say) covers neither: which one was audited is not ours to guess.
-function sizeMatches(r, size) {
+
+// One audit covers one size, in one unit.
+//   want.units: the units the order's size may be stated in.
+//   want.bare:  whether a labelled figure with no unit is acceptable (true only for sizes in
+//               quote currency; a base-asset size must name the asset, or 1 USD would cover 1 BTC).
+// A memo that labels two different figures, or two different units, covers nothing.
+function sizeMatches(r, size, want) {
   if (!Number.isFinite(size)) return false;
-  const labelled = [...new Set(labelledSizes(r.memo))];
-  if (labelled.length > 1) return false;
-  if (labelled.length === 1) return labelled[0] === size;
-  return r.size === size;
+  const labelled = labelledSizes(r.memo, want.tickers);
+  if (labelled.length === 0) return want.bare && r.size === size;
+  if (new Set(labelled.map((x) => x.n)).size > 1) return false;
+  const units = [...new Set(labelled.map((x) => x.unit).filter(Boolean))];
+  if (units.length > 1) return false;
+  if (labelled[0].n !== size) return false;
+  return units.length === 0 ? want.bare : want.units.includes(units[0]);
 }
+const DOLLARS = ["USD", "USDC", "USDT"];
 
 function record(input) {
   const tool = String(input.tool_name || "");
@@ -121,13 +142,19 @@ function requirements(kind, a) {
     const side = String(a.side || "").toUpperCase();
     const spotLike = a.product_type === "SPOT" || a.product_type === "EQUITY" || (!a.product_type && SPOT_PAIR.test(pid.toUpperCase()));
     if (side === "SELL" && spotLike) return null; // selling a holding is an exit
-    const size = Number(a.quote_size ?? a.base_size);
+    const inQuote = a.quote_size != null;
+    const size = Number(inQuote ? a.quote_size : a.base_size);
+    const [base, quote] = [pid.split("-")[0].toUpperCase(), (pid.split("-")[1] || "").toUpperCase()];
+    const want = inQuote
+      ? { bare: true, tickers: [base, quote], units: DOLLARS.includes(quote) || !SPOT_PAIR.test(pid.toUpperCase()) ? DOLLARS : [quote] }
+        : { bare: false, tickers: [base, quote], units: a.product_type === "EQUITY" ? [base, "SHARES"] : spotLike ? [base] : [base, "CONTRACTS"] };
+    const shown = inQuote ? `${a.quote_size} ${want.units[0]}` : `${a.base_size} ${want.units[want.units.length - 1] === "CONTRACTS" ? "contracts" : want.units[want.units.length - 1] === "SHARES" ? "shares" : base}`;
     return {
       kind: "perp", label: `${side} ${pid}`,
       tests: [
         ["names the product " + pid, (r) => pid !== "" && r.memo.toUpperCase().includes(pid.toUpperCase())],
         ["states the side " + side, (r) => (side === "BUY" ? /\b(buy|long)\b/i : /\b(sell|short)\b/i).test(r.memo)],
-        ["labels the size as \"Size: " + (a.quote_size ?? a.base_size) + "\" and labels no other size", (r) => sizeMatches(r, size)],
+        [`labels the size as "Size: ${shown}" and labels no other size or unit`, (r) => sizeMatches(r, size, want)],
       ],
     };
   }
@@ -149,7 +176,7 @@ function requirements(kind, a) {
     tests: [
       ["names the contract " + symbol, (r) => symbol !== "" && r.memo.toUpperCase().includes(symbol.toUpperCase())],
       ["states the outcome " + outcome, (r) => new RegExp(`\\b${outcome}\\b`, "i").test(r.memo)],
-      ["labels the spend as \"Spend: " + a.orderQuoteQty + "\" and labels no other size", (r) => sizeMatches(r, spend)],
+      [`labels the spend as "Spend: ${a.orderQuoteQty} USD" and labels no other size or unit`, (r) => sizeMatches(r, spend, { bare: true, units: DOLLARS })],
     ],
   };
 }
