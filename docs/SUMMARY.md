@@ -1,6 +1,6 @@
 # Table of contents
 
-* [DJZS](README.md)
+* [Deterministic Journaling Zone System](README.md)
 * [Quickstart](quickstart.md)
 * [Check your first thesis](check-your-first-thesis.md)
 
