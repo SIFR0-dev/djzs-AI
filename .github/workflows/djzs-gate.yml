@@ -93,6 +93,14 @@ jobs:
       - name: "check_thesis (free MCP tool): the route's own verdict and hash, one shared daily row inside the global cap, refusals are results not throws, unreachable over HTTP"
         run: npx tsx test/free-check-tool.test.mjs
         working-directory: djzs-trust-mcp
+      - name: "Order binding (DJZS-OB-v1): the shared vectors, and the gate hook's own implementation agreeing on 4,000 generated orders"
+        run: npx tsx test/order-binding.test.mjs
+        working-directory: djzs-trust-mcp
+      - name: "check_order (free MCP tool): the verdict is bound to the order sent, the memo's order lines come from the order, exits and malformed orders spend nothing, and the real answer unlocks the real hook once"
+        run: npx tsx test/order-check-tool.test.mjs
+        working-directory: djzs-trust-mcp
+      - name: "Gate hook: no fresh PASS for the exact order, no order; exits never held; a raced audit is used once (offline)"
+        run: node --test skills/djzs-audit-gate/hooks/djzs-gate-hook.test.mjs
       - name: "Home page examples: each recorded answer hashes to the text beside it and to its own verdict; today's ruleset"
         run: npx tsx test/site-examples.test.mjs
         working-directory: djzs-trust-mcp
