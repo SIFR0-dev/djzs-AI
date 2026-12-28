@@ -58,6 +58,7 @@ import { handleDiscoverySurfaces } from "./discovery-surfaces"
 import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server"
 import { attesterBalance } from "./attest-worker"
 import { anchorQ3, keyMatches, validateQ3AnchorRequest } from "./q3-anchor"
+import { MAX_TOOL_INPUT_ELEMENTS, refuseLongBatch, requestSizeLimit } from "./request-limits"
 import { registerExactEvmScheme } from "@x402/evm/exact/server"
 import {
   encodePaymentRequiredHeader,
@@ -397,7 +398,7 @@ function buildServer(env: Env): McpServer {
   // config whose auth cannot sign -> the facilitator refuses -> the paid tool
   // errors BEFORE the handler runs (fail-closed: no free audit is ever served);
   // free tools are unaffected because withX402 gates only the paid tool.
-  const server = withX402(new McpServer(SERVER_INFO, { instructions: SERVER_INSTRUCTIONS }), {
+  const server = withX402(new McpServer(SERVER_INFO, { instructions: SERVER_INSTRUCTIONS, maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS }), {
     network: X402_NETWORK,
     recipient: X402_RECIPIENT,
     facilitator: createFacilitatorConfig(env.CDP_API_KEY_ID, env.CDP_API_KEY_SECRET)
@@ -1015,11 +1016,15 @@ app.use("*", async (c, next) => {
   if (d) return d
   return next()
 })
+// Above every route that reads a body. request-limits.ts says what each limit covers.
+app.use("*", requestSizeLimit)
 // Per-request MCP server so verify_pm_trade's handler can read the ANTHROPIC_API_KEY
 // secret from c.env. Streamable-HTTP transport via @hono/mcp (the stable, documented
 // MCP-over-Hono adapter): build server → connect transport → handleRequest(c).
 // The registry tools are unchanged; the health route is unchanged.
 app.all("/mcp", async (c) => {
+  const refused = await refuseLongBatch(c)
+  if (refused) return refused
   const transport = new StreamableHTTPTransport()
   await buildServer(c.env).connect(transport)
   return (await transport.handleRequest(c)) ?? c.text("Bad Request", 400)
