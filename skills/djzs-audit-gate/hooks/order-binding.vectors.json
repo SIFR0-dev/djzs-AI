@@ -1,0 +1,1061 @@
+{
+  "scheme": "DJZS-OB-v1",
+  "about": "Shared test vectors for the order binding. Two implementations exist: djzs-trust-mcp/src/order-binding.ts (the DJZS server) and skills/djzs-audit-gate/hooks/djzs-gate-hook.mjs (the gate hook). Each must reproduce every canonical text, hash and held-or-not answer here, treat every `equal` group as one order, every `different` pair as two, and refuse every `refused` order with the fault named. sha256 is over the UTF-8 bytes of canonical. Regenerate nothing by hand: a change here is a change of scheme.",
+  "vectors": [
+    {
+      "name": "spot market buy, sized in the quote currency",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "side": "BUY",
+        "type": "market",
+        "quote_size": "100"
+      },
+      "canonical": "{\"order\":{\"product_id\":\"BTC-USDC\",\"quote_size\":\"100\",\"side\":\"BUY\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x213bdc101f623cf779b75bdd7c4056f93f9c0cd36a8912569877b298a53e77b2",
+      "gated": true
+    },
+    {
+      "name": "futures limit buy with attached stop and target",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BIP-20DEC30-CDE",
+        "product_type": "FUTURE",
+        "side": "BUY",
+        "type": "limit",
+        "base_size": "1",
+        "limit_price": "48640",
+        "attached_stop_loss_price": "47090",
+        "attached_take_profit_price": "51460"
+      },
+      "canonical": "{\"order\":{\"attached_stop_loss_price\":\"47090\",\"attached_take_profit_price\":\"51460\",\"base_size\":\"1\",\"limit_price\":\"48640\",\"product_id\":\"BIP-20DEC30-CDE\",\"product_type\":\"FUTURE\",\"side\":\"BUY\",\"type\":\"limit\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x730bd9424dc450e131138538a69ba30199e845229ec74ece0695933790fa93db",
+      "gated": true
+    },
+    {
+      "name": "spot sell is an exit",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "side": "SELL",
+        "type": "market",
+        "base_size": "0.001"
+      },
+      "canonical": "{\"order\":{\"base_size\":\"0.001\",\"product_id\":\"BTC-USDC\",\"side\":\"SELL\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x6480f1a0afd21919d5c9af12cce3979dbf1461f6a6f70cac29c4cf94938b2131",
+      "gated": false
+    },
+    {
+      "name": "spot sell named in lower case is still a spot pair",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "btc-usd",
+        "side": "SELL",
+        "type": "market",
+        "base_size": "0.001"
+      },
+      "canonical": "{\"order\":{\"base_size\":\"0.001\",\"product_id\":\"btc-usd\",\"side\":\"SELL\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x5a954390a244138864c2843767d229116f8320f5381e2f83e674545c59d02c3b",
+      "gated": false
+    },
+    {
+      "name": "equity sell is an exit",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "AAPL-USD",
+        "product_type": "EQUITY",
+        "side": "SELL",
+        "type": "market",
+        "base_size": "2"
+      },
+      "canonical": "{\"order\":{\"base_size\":\"2\",\"product_id\":\"AAPL-USD\",\"product_type\":\"EQUITY\",\"side\":\"SELL\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x4a5a16a5bf02f2d7f4ddc438b9e2daa24a3a5e7fd30b2702379aaa867e53c189",
+      "gated": false
+    },
+    {
+      "name": "futures sell can open a short, so it is held",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BIP-20DEC30-CDE",
+        "product_type": "FUTURE",
+        "side": "SELL",
+        "type": "market",
+        "base_size": "1"
+      },
+      "canonical": "{\"order\":{\"base_size\":\"1\",\"product_id\":\"BIP-20DEC30-CDE\",\"product_type\":\"FUTURE\",\"side\":\"SELL\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x0a09754777772f6d5e31359ba6a709c93485b27288597d7e4b84e46ecb8bab56",
+      "gated": true
+    },
+    {
+      "name": "a three-part product id with no product_type is not a spot pair",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-PERP-INTX",
+        "side": "SELL",
+        "type": "market",
+        "base_size": "1"
+      },
+      "canonical": "{\"order\":{\"base_size\":\"1\",\"product_id\":\"BTC-PERP-INTX\",\"side\":\"SELL\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x9a83494fbbb31285bc8c8b3ebfe38f25e9787c24da272e2c1b4511fee1b4ab57",
+      "gated": true
+    },
+    {
+      "name": "a spot-looking id declared a future is a future",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USD",
+        "product_type": "FUTURE",
+        "side": "SELL",
+        "type": "market",
+        "base_size": "1"
+      },
+      "canonical": "{\"order\":{\"base_size\":\"1\",\"product_id\":\"BTC-USD\",\"product_type\":\"FUTURE\",\"side\":\"SELL\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0xc13a8f0ede3e2a503d15e0b9d666c3862136ef9a82682e14b573f992ad7eb621",
+      "gated": true
+    },
+    {
+      "name": "reduce_only true is an exit on either side",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BIP-20DEC30-CDE",
+        "product_type": "FUTURE",
+        "side": "BUY",
+        "type": "market",
+        "base_size": "1",
+        "reduce_only": true
+      },
+      "canonical": "{\"order\":{\"base_size\":\"1\",\"product_id\":\"BIP-20DEC30-CDE\",\"product_type\":\"FUTURE\",\"reduce_only\":true,\"side\":\"BUY\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x90c051ea89d06318c2aaaa3418bf58bb4e5537ddc3aba4932e2cb90bab9d09bc",
+      "gated": false
+    },
+    {
+      "name": "reduce_only as the text \"true\" is not an exit",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BIP-20DEC30-CDE",
+        "product_type": "FUTURE",
+        "side": "SELL",
+        "type": "market",
+        "base_size": "1",
+        "reduce_only": "true"
+      },
+      "canonical": "{\"order\":{\"base_size\":\"1\",\"product_id\":\"BIP-20DEC30-CDE\",\"product_type\":\"FUTURE\",\"reduce_only\":\"true\",\"side\":\"SELL\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x17b54da71eccc8ad55f552b634611f2c30a0606b658d8a482aaa38be4ea0ca44",
+      "gated": true
+    },
+    {
+      "name": "a side the venue does not take is held",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "side": "sell",
+        "type": "market",
+        "base_size": "0.001"
+      },
+      "canonical": "{\"order\":{\"base_size\":\"0.001\",\"product_id\":\"BTC-USDC\",\"side\":\"sell\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0xfe71cbd232c20af08368846adbfc7238b7529e7176ce513ca9cd8b9887da432a",
+      "gated": true
+    },
+    {
+      "name": "edit of the attached exits only is not held",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "attached_stop_loss_price": "47000",
+        "attached_take_profit_price": "52000"
+      },
+      "canonical": "{\"order\":{\"attached_stop_loss_price\":\"47000\",\"attached_take_profit_price\":\"52000\",\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0x16d42de357e05b4f50dc36cd5c81c82758bf5df727a083bd1f000eec7065f53c",
+      "gated": false
+    },
+    {
+      "name": "edit that removes the attached exits is not held",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "cancel_attached_order": true
+      },
+      "canonical": "{\"order\":{\"cancel_attached_order\":true,\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0x67ae26bb20f4b984da719e371664fa7e0626f79b3e99ff97099892a6fb598620",
+      "gated": false
+    },
+    {
+      "name": "edit of the price is held",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "limit_price": "64000.00"
+      },
+      "canonical": "{\"order\":{\"limit_price\":\"64000\",\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0x1650000de04e4c156c782abd1a42a6d516d12c1e5238b2b4fd9d5db09f07f440",
+      "gated": true
+    },
+    {
+      "name": "edit of the size is held",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "base_size": "0.0020"
+      },
+      "canonical": "{\"order\":{\"base_size\":\"0.002\",\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0xa4afccd99604ef3712feed440e1af12f928a3d9dd0a1120e6c3c565f810c405e",
+      "gated": true
+    },
+    {
+      "name": "event contract buy",
+      "tool": "coinbase_trading_orders_create",
+      "order": {
+        "orderType": "market",
+        "side": "buy",
+        "symbol": "KXBTCY-27JAN0100-B47500",
+        "outcome": "yes",
+        "orderQuoteQty": "25",
+        "clientOrderId": "a-1"
+      },
+      "canonical": "{\"order\":{\"orderQuoteQty\":\"25\",\"orderType\":\"market\",\"outcome\":\"yes\",\"side\":\"buy\",\"symbol\":\"KXBTCY-27JAN0100-B47500\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_trading_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0xe9bbf765f5c641010406c0aec01a87796df848f20bd302fc619878bb4e8a4c0e",
+      "gated": true
+    },
+    {
+      "name": "event contract sell is an exit",
+      "tool": "coinbase_trading_orders_create",
+      "order": {
+        "orderType": "market",
+        "side": "sell",
+        "symbol": "KXBTCY-27JAN0100-B47500",
+        "outcome": "yes",
+        "orderQty": "3",
+        "clientOrderId": "a-2"
+      },
+      "canonical": "{\"order\":{\"orderQty\":\"3\",\"orderType\":\"market\",\"outcome\":\"yes\",\"side\":\"sell\",\"symbol\":\"KXBTCY-27JAN0100-B47500\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_trading_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0xaaa4ce4dc4837fc11a12cee254801c21bb1f492a22c0faa49ff66dad211ce929",
+      "gated": false
+    },
+    {
+      "name": "event contract side in the wrong case is held",
+      "tool": "coinbase_trading_orders_create",
+      "order": {
+        "orderType": "market",
+        "side": "SELL",
+        "symbol": "KXBTCY-27JAN0100-B47500",
+        "outcome": "yes",
+        "orderQty": "3",
+        "clientOrderId": "a-3"
+      },
+      "canonical": "{\"order\":{\"orderQty\":\"3\",\"orderType\":\"market\",\"outcome\":\"yes\",\"side\":\"SELL\",\"symbol\":\"KXBTCY-27JAN0100-B47500\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_trading_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x382e50ebff0ce056afa85fc6850665568a134d74d12251fea661a101f57625bc",
+      "gated": true
+    },
+    {
+      "name": "decimals: leading and trailing zeros go",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "side": "BUY",
+        "type": "limit",
+        "quote_size": "0100.50",
+        "limit_price": "048640.000"
+      },
+      "canonical": "{\"order\":{\"limit_price\":\"48640\",\"product_id\":\"BTC-USDC\",\"quote_size\":\"100.5\",\"side\":\"BUY\",\"type\":\"limit\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x269e9b0bb45c604232fcc5c1675760d5570ebe4db035566579c609bee815dcc9",
+      "gated": true
+    },
+    {
+      "name": "decimals: a number is written as the same text",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "side": "BUY",
+        "type": "limit",
+        "quote_size": 100.5,
+        "limit_price": 48640
+      },
+      "canonical": "{\"order\":{\"limit_price\":\"48640\",\"product_id\":\"BTC-USDC\",\"quote_size\":\"100.5\",\"side\":\"BUY\",\"type\":\"limit\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x269e9b0bb45c604232fcc5c1675760d5570ebe4db035566579c609bee815dcc9",
+      "gated": true
+    },
+    {
+      "name": "decimals: a small number is expanded, never left with an exponent",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "SHIB-USDC",
+        "side": "BUY",
+        "type": "limit",
+        "base_size": 1000000,
+        "limit_price": 1e-7
+      },
+      "canonical": "{\"order\":{\"base_size\":\"1000000\",\"limit_price\":\"0.0000001\",\"product_id\":\"SHIB-USDC\",\"side\":\"BUY\",\"type\":\"limit\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x6737b40553e2924a27c292ae0ee636b5a3ebb4945447114eb75cf0eb5d057241",
+      "gated": true
+    },
+    {
+      "name": "decimals: a large number is expanded",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "SHIB-USDC",
+        "side": "BUY",
+        "type": "market",
+        "base_size": 1e+21
+      },
+      "canonical": "{\"order\":{\"base_size\":\"1000000000000000000000\",\"product_id\":\"SHIB-USDC\",\"side\":\"BUY\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x4df4450b2a5ba99f11843f0d048b4781fffce74d97ad2e933164877cea5d80d7",
+      "gated": true
+    },
+    {
+      "name": "decimals: minus zero is zero and a minus sign is kept",
+      "tool": "coinbase_trading_orders_create",
+      "order": {
+        "orderType": "market",
+        "side": "sell",
+        "symbol": "KXBTCY-27JAN0100-B47500",
+        "outcome": "no",
+        "orderQty": "-0.0",
+        "orderQuoteQty": "-5.50"
+      },
+      "canonical": "{\"order\":{\"orderQty\":\"0\",\"orderQuoteQty\":\"-5.5\",\"orderType\":\"market\",\"outcome\":\"no\",\"side\":\"sell\",\"symbol\":\"KXBTCY-27JAN0100-B47500\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_trading_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x08ebe1f38fe4188b2cce63980c4c1399a7ad29efbed5fb555ae08413b04215c3",
+      "gated": false
+    },
+    {
+      "name": "a decimal field holding text that is not a plain decimal is kept exactly",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "side": "BUY",
+        "type": "market",
+        "quote_size": "1e3",
+        "base_size": " 100"
+      },
+      "canonical": "{\"order\":{\"base_size\":\" 100\",\"product_id\":\"BTC-USDC\",\"quote_size\":\"1e3\",\"side\":\"BUY\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x91c28dcc96c6dc3d4f961556010aa10a48d18fcafcbfafb27bae5b8add7faf03",
+      "gated": true
+    },
+    {
+      "name": "numbers outside the decimal fields stay numbers",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "side": "BUY",
+        "type": "scaled",
+        "quote_size": "500",
+        "min_price": "58000",
+        "max_price": "62000",
+        "num_orders": 5
+      },
+      "canonical": "{\"order\":{\"max_price\":\"62000\",\"min_price\":\"58000\",\"num_orders\":5,\"product_id\":\"BTC-USDC\",\"quote_size\":\"500\",\"side\":\"BUY\",\"type\":\"scaled\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x9771f082ca04cb5e1b956689cdc14784bf83aa56ee6adf6aa6f6a73970a7004c",
+      "gated": true
+    },
+    {
+      "name": "false is written, not dropped",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "side": "BUY",
+        "type": "limit",
+        "quote_size": "100",
+        "limit_price": "48640",
+        "post_only": false
+      },
+      "canonical": "{\"order\":{\"limit_price\":\"48640\",\"post_only\":false,\"product_id\":\"BTC-USDC\",\"quote_size\":\"100\",\"side\":\"BUY\",\"type\":\"limit\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x44238c31422517fae5803befb7e8513c4792f49b68682240a23e50dd43f2c1b8",
+      "gated": true
+    },
+    {
+      "name": "nested values: keys sorted, null keys dropped, a null in a list keeps its place, decimals untouched below the top",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "side": "BUY",
+        "type": "market",
+        "quote_size": "100",
+        "extra": {
+          "z": [
+            1,
+            null,
+            {
+              "b": "1.0",
+              "a": null
+            }
+          ],
+          "quote_size": "1.0",
+          "client_order_id": "kept-here"
+        }
+      },
+      "canonical": "{\"order\":{\"extra\":{\"client_order_id\":\"kept-here\",\"quote_size\":\"1.0\",\"z\":[1,null,{\"b\":\"1.0\"}]},\"product_id\":\"BTC-USDC\",\"quote_size\":\"100\",\"side\":\"BUY\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0xdb9be3146a6d0f108d94350159232438b85330de42eeea33f204581080c10fc0",
+      "gated": true
+    },
+    {
+      "name": "text is exact: no trimming, no case folding, any script",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": " BTC-USDC ",
+        "side": "BUY",
+        "type": "market",
+        "quote_size": "100",
+        "portfolio_id": "Ünï-コード"
+      },
+      "canonical": "{\"order\":{\"portfolio_id\":\"Ünï-コード\",\"product_id\":\" BTC-USDC \",\"quote_size\":\"100\",\"side\":\"BUY\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x5d060f84869f0c30d8979157fd20666e1acde8040bfda13f83351bc816218a4d",
+      "gated": true
+    },
+    {
+      "name": "a key named __proto__ is a key like any other",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "side": "BUY",
+        "type": "market",
+        "quote_size": "100",
+        "__proto__": {
+          "a": 1
+        }
+      },
+      "canonical": "{\"order\":{\"__proto__\":{\"a\":1},\"product_id\":\"BTC-USDC\",\"quote_size\":\"100\",\"side\":\"BUY\",\"type\":\"market\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_create\",\"venue\":\"coinbase\"}",
+      "sha256": "0x87297f22ffd7f15216e22b4d276d262f9667bf5d100e667a331c8d9680e15fbf",
+      "gated": true
+    }
+  ],
+  "equal": [
+    {
+      "name": "the same order however the decimal is written",
+      "tool": "coinbase_orders_create",
+      "orders": [
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        },
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100.00"
+        },
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": 100
+        },
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "0100"
+        },
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": 100
+        }
+      ]
+    },
+    {
+      "name": "key order does not matter",
+      "tool": "coinbase_orders_create",
+      "orders": [
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        },
+        {
+          "quote_size": "100",
+          "type": "market",
+          "side": "BUY",
+          "product_id": "BTC-USDC"
+        }
+      ]
+    },
+    {
+      "name": "the idempotency key is outside the binding",
+      "tool": "coinbase_orders_create",
+      "orders": [
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        },
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100",
+          "client_order_id": "one"
+        },
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100",
+          "client_order_id": "two"
+        }
+      ]
+    },
+    {
+      "name": "the event idempotency key is outside the binding",
+      "tool": "coinbase_trading_orders_create",
+      "orders": [
+        {
+          "orderType": "market",
+          "side": "buy",
+          "symbol": "KXBTCY-27JAN0100-B47500",
+          "outcome": "yes",
+          "orderQuoteQty": "25",
+          "clientOrderId": "a-1"
+        },
+        {
+          "orderType": "market",
+          "side": "buy",
+          "symbol": "KXBTCY-27JAN0100-B47500",
+          "outcome": "yes",
+          "orderQuoteQty": "25",
+          "clientOrderId": "b-9"
+        },
+        {
+          "orderType": "market",
+          "side": "buy",
+          "symbol": "KXBTCY-27JAN0100-B47500",
+          "outcome": "yes",
+          "orderQuoteQty": "25"
+        }
+      ]
+    },
+    {
+      "name": "null is the same as absent",
+      "tool": "coinbase_orders_create",
+      "orders": [
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        },
+        {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100",
+          "limit_price": null,
+          "post_only": null
+        }
+      ]
+    },
+    {
+      "name": "a number and its text are one price",
+      "tool": "coinbase_orders_create",
+      "orders": [
+        {
+          "product_id": "BIP-20DEC30-CDE",
+          "product_type": "FUTURE",
+          "side": "BUY",
+          "type": "limit",
+          "base_size": "1",
+          "limit_price": "48640",
+          "attached_stop_loss_price": "47090",
+          "attached_take_profit_price": "51460"
+        },
+        {
+          "product_id": "BIP-20DEC30-CDE",
+          "product_type": "FUTURE",
+          "side": "BUY",
+          "type": "limit",
+          "base_size": 1,
+          "limit_price": 48640,
+          "attached_stop_loss_price": "47090.0",
+          "attached_take_profit_price": 51460
+        }
+      ]
+    }
+  ],
+  "different": [
+    {
+      "name": "a dollar size is not an asset size",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "base_size": "100"
+        }
+      }
+    },
+    {
+      "name": "one dollar is not one bitcoin",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USD",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "1"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USD",
+          "side": "BUY",
+          "type": "market",
+          "base_size": "1"
+        }
+      }
+    },
+    {
+      "name": "a different size",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100.01"
+        }
+      }
+    },
+    {
+      "name": "a different product",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USD",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      }
+    },
+    {
+      "name": "a different side",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "SELL",
+          "type": "market",
+          "quote_size": "100"
+        }
+      }
+    },
+    {
+      "name": "a different order type",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "limit",
+          "quote_size": "100"
+        }
+      }
+    },
+    {
+      "name": "a different limit price",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BIP-20DEC30-CDE",
+          "product_type": "FUTURE",
+          "side": "BUY",
+          "type": "limit",
+          "base_size": "1",
+          "limit_price": "48640",
+          "attached_stop_loss_price": "47090",
+          "attached_take_profit_price": "51460"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BIP-20DEC30-CDE",
+          "product_type": "FUTURE",
+          "side": "BUY",
+          "type": "limit",
+          "base_size": "1",
+          "limit_price": "48641",
+          "attached_stop_loss_price": "47090",
+          "attached_take_profit_price": "51460"
+        }
+      }
+    },
+    {
+      "name": "the stop removed",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BIP-20DEC30-CDE",
+          "product_type": "FUTURE",
+          "side": "BUY",
+          "type": "limit",
+          "base_size": "1",
+          "limit_price": "48640",
+          "attached_stop_loss_price": "47090",
+          "attached_take_profit_price": "51460"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BIP-20DEC30-CDE",
+          "product_type": "FUTURE",
+          "side": "BUY",
+          "type": "limit",
+          "base_size": "1",
+          "limit_price": "48640",
+          "attached_take_profit_price": "51460"
+        }
+      }
+    },
+    {
+      "name": "the stop moved",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BIP-20DEC30-CDE",
+          "product_type": "FUTURE",
+          "side": "BUY",
+          "type": "limit",
+          "base_size": "1",
+          "limit_price": "48640",
+          "attached_stop_loss_price": "47090",
+          "attached_take_profit_price": "51460"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BIP-20DEC30-CDE",
+          "product_type": "FUTURE",
+          "side": "BUY",
+          "type": "limit",
+          "base_size": "1",
+          "limit_price": "48640",
+          "attached_stop_loss_price": "40000",
+          "attached_take_profit_price": "51460"
+        }
+      }
+    },
+    {
+      "name": "a different portfolio",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100",
+          "portfolio_id": "5b9d4a8e-3a1f-4a0b-9c57-0d2b5d1c7e42"
+        }
+      }
+    },
+    {
+      "name": "false is not absent",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100",
+          "post_only": false
+        }
+      }
+    },
+    {
+      "name": "the same arguments sent to a different tool",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "order_id": "x",
+          "limit_price": "1"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_edit",
+        "order": {
+          "order_id": "x",
+          "limit_price": "1"
+        }
+      }
+    },
+    {
+      "name": "a number is not its text outside the decimal fields",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "scaled",
+          "quote_size": "100",
+          "num_orders": 5
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "scaled",
+          "quote_size": "100",
+          "num_orders": "5"
+        }
+      }
+    },
+    {
+      "name": "a different outcome",
+      "a": {
+        "tool": "coinbase_trading_orders_create",
+        "order": {
+          "orderType": "market",
+          "side": "buy",
+          "symbol": "KXBTCY-27JAN0100-B47500",
+          "outcome": "yes",
+          "orderQuoteQty": "25",
+          "clientOrderId": "a-1"
+        }
+      },
+      "b": {
+        "tool": "coinbase_trading_orders_create",
+        "order": {
+          "orderType": "market",
+          "side": "buy",
+          "symbol": "KXBTCY-27JAN0100-B47500",
+          "outcome": "no",
+          "orderQuoteQty": "25",
+          "clientOrderId": "a-1"
+        }
+      }
+    },
+    {
+      "name": "a different contract",
+      "a": {
+        "tool": "coinbase_trading_orders_create",
+        "order": {
+          "orderType": "market",
+          "side": "buy",
+          "symbol": "KXBTCY-27JAN0100-B47500",
+          "outcome": "yes",
+          "orderQuoteQty": "25",
+          "clientOrderId": "a-1"
+        }
+      },
+      "b": {
+        "tool": "coinbase_trading_orders_create",
+        "order": {
+          "orderType": "market",
+          "side": "buy",
+          "symbol": "KXBTCY-27JAN0100-B48500",
+          "outcome": "yes",
+          "orderQuoteQty": "25",
+          "clientOrderId": "a-1"
+        }
+      }
+    },
+    {
+      "name": "a different spend",
+      "a": {
+        "tool": "coinbase_trading_orders_create",
+        "order": {
+          "orderType": "market",
+          "side": "buy",
+          "symbol": "KXBTCY-27JAN0100-B47500",
+          "outcome": "yes",
+          "orderQuoteQty": "25",
+          "clientOrderId": "a-1"
+        }
+      },
+      "b": {
+        "tool": "coinbase_trading_orders_create",
+        "order": {
+          "orderType": "market",
+          "side": "buy",
+          "symbol": "KXBTCY-27JAN0100-B47500",
+          "outcome": "yes",
+          "orderQuoteQty": "250",
+          "clientOrderId": "a-1"
+        }
+      }
+    },
+    {
+      "name": "case matters",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "btc-usdc",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      }
+    },
+    {
+      "name": "a space matters",
+      "a": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_create",
+        "order": {
+          "product_id": "BTC-USDC ",
+          "side": "BUY",
+          "type": "market",
+          "quote_size": "100"
+        }
+      }
+    },
+    {
+      "name": "an edit of another order",
+      "a": {
+        "tool": "coinbase_orders_edit",
+        "order": {
+          "order_id": "a",
+          "limit_price": "64000"
+        }
+      },
+      "b": {
+        "tool": "coinbase_orders_edit",
+        "order": {
+          "order_id": "b",
+          "limit_price": "64000"
+        }
+      }
+    }
+  ],
+  "refused": [
+    {
+      "name": "a list is not an order",
+      "tool": "coinbase_orders_create",
+      "order": [
+        1,
+        2
+      ],
+      "fault": "order_not_an_object"
+    },
+    {
+      "name": "text is not an order",
+      "tool": "coinbase_orders_create",
+      "order": "{\"product_id\":\"BTC-USDC\"}",
+      "fault": "order_not_an_object"
+    },
+    {
+      "name": "a number is not an order",
+      "tool": "coinbase_orders_create",
+      "order": 5,
+      "fault": "order_not_an_object"
+    },
+    {
+      "name": "null is not an order",
+      "tool": "coinbase_orders_create",
+      "order": null,
+      "fault": "order_not_an_object"
+    },
+    {
+      "name": "nested deeper than a venue order is",
+      "tool": "coinbase_orders_create",
+      "order": {
+        "product_id": "BTC-USDC",
+        "x": {
+          "d": {
+            "d": {
+              "d": {
+                "d": {
+                  "d": {
+                    "d": {
+                      "d": "x"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fault": "order_too_deep"
+    }
+  ]
+}

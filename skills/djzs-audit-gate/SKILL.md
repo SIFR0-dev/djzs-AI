@@ -4,7 +4,7 @@ description: Use BEFORE executing any capital-deploying order through the MetaMa
 license: MIT
 metadata:
   author: SIFR0-dev
-  version: "1.0.4"
+  version: "1.0.5"
   product: DJZS Protocol
   pairsWith: metamask-agent-wallet
   targetsAgentWallet: "2.0.0"
@@ -31,44 +31,74 @@ do **not** require the gate.
 
 ## Coinbase MCP (Coinbase for Agents)
 
-The gate also fires before these Coinbase MCP tools: `coinbase_orders_create`,
-`coinbase_orders_edit` when the edit changes size or price, and
+The gate fires before these Coinbase MCP tools: `coinbase_orders_create`,
+`coinbase_orders_edit` when the edit changes size or price, and a buy through
 `coinbase_trading_orders_create`. It never gates `coinbase_orders_cancel`,
-`coinbase_orders_close_position`, a spot sell of a holding, or a `reduce_only`
-order: exits and cancels always go through.
+`coinbase_orders_close_position`, a `reduce_only` order, a spot, equity or
+event-contract sell, or an edit of the attached stop and target only: exits and
+cancels always go through.
 
-- **Memo from read tools only.** Build it from `coinbase_products_get`,
-  `coinbase_products_ticker`, `coinbase_products_best_bid_ask` and, for Kalshi
-  contracts, `coinbase_markets_products_get`. Name the price source in the memo.
-  Pass the Kalshi ticker as Coinbase returns it; the settlement check binds to it.
-- **Field map.** `product_id` is the instrument, `side` the side, `quote_size`
-  the size, `limit_price` the entry, `attached_stop_loss_price` the stop,
-  `attached_take_profit_price` the target. Coinbase has no field for the reason
-  or for what would prove it wrong: take both from the user, as stated.
-- **Write the order into the memo as it will be placed.** The product id, the
-  side and the size must appear in the memo exactly as they go to Coinbase,
-  with the size labelled in the order's own unit: `Size: 100 USD` for a
-  `quote_size`, `Size: 0.001 BTC` or `Contracts: 2` for a `base_size`. For an edit, name the order id. For an event contract,
-  name the ticker, the outcome and the spend (`Spend: 25`). The enforcing hook
-  matches on these; a bare number is never read as the size.
-- **Hand-off on EXECUTE.** `coinbase_orders_preview`, show the preview, get the
-  user's yes, then `coinbase_orders_create`. Never skip the preview or the yes.
-  Coinbase's spend limits and automatic stop still apply and are not this
-  skill's to change.
+**The audit for a Coinbase order is `check_order`, not `check_thesis`** (1.0.5).
+`check_order` takes the order itself, so the verdict is about that order and no
+other, and it returns `order_binding`: a hash of the order's arguments. The
+enforcing hook recomputes that hash from the arguments actually sent to
+Coinbase. A verdict from any other tool does not unlock a Coinbase order.
+For a Coinbase order these five steps replace steps 3 to 6 of the decision
+flow below; that flow's paid tools are for MetaMask actions and for receipts.
+
+1. **Build the order once.** Write the arguments object for the Coinbase tool
+   exactly as it will be sent: product, side, type, size, price. Attach the
+   stop and the target to the entry (`attached_stop_loss_price`,
+   `attached_take_profit_price`) so they are audited with it. Take the price
+   from Coinbase's read tools (`coinbase_products_get`, `coinbase_products_ticker`,
+   `coinbase_products_best_bid_ask`, `coinbase_markets_products_get`), never
+   from memory.
+2. **Get the reason from the user.** Why the price or the outcome should go
+   that way, what would prove it wrong, and where the numbers came from. Their
+   words, as stated. Coinbase has no field for any of this.
+3. **Call `check_order`** on `https://mcp.djzs.ai/mcp`: `venue` `coinbase`,
+   `tool` the Coinbase tool's bare name, `order` that same object, `thesis` the
+   reason, `invalidation` what would prove it wrong, `data_sources` the price
+   source and the time it was read. For an event contract add
+   `probability_basis`. For an edit add `instrument` and `side` (long or short)
+   of the open order, read from `coinbase_orders_get`.
+4. **Read the answer.**
+   - `OK` with verdict `PASS` and no critical flag: `EXECUTE`.
+   - `OK` with `WAIT` or `FAIL`: `HALT`. Report what it named. Fix and check again.
+   - `NOT_GATED`: the order is an exit. No check was needed; proceed.
+   - `INVALID`: the order object is malformed as named. Nothing was checked.
+   - `LIMIT_REACHED` or `UNAVAILABLE`: `HALT`. No verdict is not a PASS.
+5. **Hand off on EXECUTE.** `coinbase_orders_preview` with the same object,
+   show the preview, get the user's yes, then the Coinbase tool with the same
+   object. Change nothing in between. Any change except the idempotency key
+   (`client_order_id`, `clientOrderId`) is a different order and needs its own
+   check. One check covers one order, for 15 minutes.
+
+- **Exits.** To leave a futures position use `coinbase_orders_close_position`.
+  A plain futures sell is held, because it can open a short. A stop moved after
+  the entry by editing its price is held too: attach the stop at entry, or the
+  user moves it in Coinbase.
 - **Prediction markets in the Claude web, desktop and mobile apps: audit-only.**
   Those apps block Kalshi orders. Report the verdict and "Not placed: this app
   blocks prediction-market orders." Claude Code and the Coinbase CLI are not
   affected.
-- **Never pay DJZS through Coinbase.** `coinbase_x402_fetch` pays only
-  Coinbase's own catalog and `coinbase_x402_pay` is not for this. The paid
-  receipt needs a separate x402 or MPP wallet. If none is configured, run the
-  free check and say no receipt was written.
-- **Coinbase is a venue, not a party.** Put it in the memo's venue only. Never
-  set `target_system` to Coinbase unsigned, and never word a report as if
-  Coinbase took part (Correction Record 001).
+- **Receipts.** `check_order` is free and writes no receipt. For one, post the
+  `intent` it returned, unchanged, to the paid route it names
+  (`/x402/verify_perp_trade` or `/x402/verify_pm_trade`): the receipt then
+  commits to the same order. That is 2.00 USDC, needs the user's approval for
+  that payment, and needs an x402 or MPP wallet that is not Coinbase:
+  `coinbase_x402_fetch` pays only Coinbase's own catalog and
+  `coinbase_x402_pay` is not for this. Never pay DJZS through Coinbase.
+- **DJZS places nothing.** It does not place, route, preview or hold an order,
+  and it holds no Coinbase credential. Coinbase's spend limits and automatic
+  stop still apply and are not this skill's to change.
+- **Coinbase is a venue, not a party.** Never set `target_system` to Coinbase
+  unsigned, and never word a report as if Coinbase took part (Correction
+  Record 001).
 - **Enforcement in Claude Code.** This file is advice to the agent. The hook in
-  `hooks/` makes it a rule: Claude Code refuses a Coinbase order that no fresh
-  PASS covers. Setup is in [hooks/README.md](hooks/README.md).
+  `hooks/` makes it a rule: Claude Code refuses a Coinbase order unless a fresh
+  `check_order` PASS carries that exact order's hash. Setup is in
+  [hooks/README.md](hooks/README.md).
 
 ## Free check (added 1.0.4)
 
@@ -85,6 +115,9 @@ one shared daily pool across all callers.
   treat an exhausted pool as a PASS.
 - The paid tools remain the only source of a receipt, and still need explicit
   per-action approval at 2.00 USDC.
+
+For a Coinbase order use `check_order` instead (see above): the same engine and
+the same daily pool, with the verdict bound to the order.
 
 This section supersedes any line below that says no free path exists.
 
@@ -237,6 +270,19 @@ common HALT; it is still HALT.
   is who/where/how-much; DJZS audits why. Different axes.
 
 ## Changelog
+
+### 1.0.5 — 2026-12-28
+
+- **Coinbase orders are audited with `check_order`.** The caller sends the
+  order's own arguments; the server writes the memo's order lines from them and
+  returns a hash of the order (`order_binding`, DJZS-OB-v1). 1.0.4 had the
+  agent write the order into the memo and the hook read it back out of the
+  prose, which was wrong three ways in one day (a bare number read as the size,
+  two labelled sizes, a dollar size covering an asset size).
+- **The hook matches on that hash.** It recomputes it from the arguments sent
+  to Coinbase. No memo wording is read. `check_thesis` and the paid tools no
+  longer unlock a Coinbase order.
+- Receipts for a Coinbase order: post the returned `intent` to the paid route.
 
 ### 1.0.4 — 2026-12-27
 

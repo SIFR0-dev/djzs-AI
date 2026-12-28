@@ -54,6 +54,11 @@ import {
 import { handleTryMarkets } from "./try-markets"
 import { handleTryMarket } from "./try-market-lookup"
 import { runCheckThesis, CHECK_THESIS_DESCRIPTION, CHECK_THESIS_KINDS, CHECK_THESIS_MIN, CHECK_THESIS_MAX } from "./free-check-tool"
+import {
+  runCheckOrder, CHECK_ORDER_DESCRIPTION, CHECK_ORDER_SIDES, CHECK_ORDER_THESIS_MIN, CHECK_ORDER_THESIS_MAX, CHECK_ORDER_INVALIDATION_MAX,
+  CHECK_ORDER_DATA_SOURCES_MAX, CHECK_ORDER_PROBABILITY_BASIS_MAX, CHECK_ORDER_INSTRUMENT_MAX,
+} from "./order-check-tool"
+import { ORDER_TOOLS, ORDER_VENUES } from "./order-binding"
 import { handleDiscoverySurfaces } from "./discovery-surfaces"
 import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server"
 import { attesterBalance } from "./attest-worker"
@@ -316,6 +321,29 @@ const CHECK_THESIS_OUTPUT = z.looseObject({
   unknown_fields: z.array(z.string()).optional(),
   verdict_hash: z.string().nullable().optional(),
 })
+const CHECK_ORDER_OUTPUT = z.looseObject({
+  status: z.string().describe("OK (a verdict follows), NOT_GATED (the order is an exit: no check is needed and none was run), INVALID (the order or the text beside it needs fixing; nothing was checked), LIMIT_REACHED (free checks used up for today) or UNAVAILABLE"),
+  free: z.boolean().describe("Always true: this tool never charges"),
+  attested: z.boolean().optional().describe("Always false: no receipt is written"),
+  order_binding: z.looseObject({
+    scheme: z.string().describe("DJZS-OB-v1"),
+    venue: z.string(),
+    tool: z.string().describe("The venue tool the order goes to"),
+    sha256: z.string().describe("sha256 over the UTF-8 bytes of canonical, 0x-prefixed. A gate recomputes it from the arguments actually sent to the venue"),
+    canonical: z.string().describe("The exact text that was hashed: the order's arguments in canonical form"),
+  }).optional().describe("DJZS-OB-v1: the one order this verdict covers"),
+  order_facts: z.looseObject({
+    stop_attached: z.boolean().describe("The order itself carries attached_stop_loss_price"),
+    target_attached: z.boolean().describe("The order itself carries attached_take_profit_price"),
+    note: z.string().optional(),
+  }).optional().describe("Read from the order alone and not scored: what the venue will enforce. A stop the thesis only states is not one the venue holds"),
+  verdict: z.string().optional().describe("PASS, WAIT, FAIL, or REFUSED_SCOPE when the order went to the wrong kind of check"),
+  risk_score: z.number().optional(),
+  flags: z.array(z.string()).optional(),
+  unknown_fields: z.array(z.string()).optional(),
+  verdict_hash: z.string().nullable().optional(),
+  intent: z.looseObject({}).optional().describe("The intent that was audited, written from the order. Posted as it is to the paid route it yields a receipt with the same intent_sha256"),
+})
 const AGENT_TRUST_OUTPUT = z.looseObject({
   agent: z.string().describe("The queried address, lowercased"),
   status: z.string().describe("no_history, INSUFFICIENT_HISTORY (under 10 scored audits, no rate returned), OK, or error with a fixed detail code"),
@@ -386,6 +414,7 @@ const SERVER_INSTRUCTIONS = [
   "1. Checking a counterparty agent (free, read-only): call query_agent_trust with its wallet address for its pass/fail record, and query_pol_certificates to read its individual audit certificates.",
   `2. Before opening, sizing or increasing a position: send the thesis in the user's own words. Prediction-market bets go to verify_pm_trade; perpetual and spot trades go to verify_perp_trade. Each audit costs ${VERIFY_PM_TRADE_PRICE_USD.toFixed(2)} USDC via x402 on Base and anchors a permanent certificate, so confirm with the user before calling. A thesis sent to the wrong tool is refused without charge.`,
   "2a. No wallet, or not ready to pay: call check_thesis. It is free, returns the same PASS, WAIT or FAIL with the reasons, and writes no receipt. It has a shared daily limit.",
+  "2b. Before a Coinbase order that opens or increases a position: call check_order with the venue tool's name and the order arguments exactly as they will be sent, plus the user's reason and what would prove it wrong. It is free. The verdict covers that one order: order_binding is a hash of the order, and a gate in front of the venue matches on it. DJZS never places, routes or holds an order.",
   "3. Act on the verdict: PASS (action PROCEED) means the thesis is complete and bounded; WAIT (action HALT) means fields named in halt_reason could not be resolved, so clarify and re-audit; FAIL means do not execute as stated until the flagged defects are fixed.",
   "A verdict grades whether the reasoning is stated, falsifiable and bounded, not whether the trade will win.",
 ].join("\n")
@@ -591,6 +620,27 @@ function buildServer(env: Env): McpServer {
     outputSchema: CHECK_THESIS_OUTPUT,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, guardTool("check_thesis", async ({ kind, thesis, market_url }) => runCheckThesis({ kind, thesis, market_url }, env)))
+
+  // The free check tied to one venue order (2026-12-28): the caller sends the order itself, the server writes the
+  // memo's order lines from it and returns a hash of it (DJZS-OB-v1). Same pipeline and shared row as check_thesis.
+  // It places nothing and holds no venue credential. order-check-tool.ts and order-binding.ts say why and how.
+  server.registerTool("check_order", {
+    title: "Check a Coinbase Order for Free",
+    description: CHECK_ORDER_DESCRIPTION,
+    inputSchema: {
+      venue: z.enum(ORDER_VENUES).describe("The venue the order goes to. coinbase is the only one today."),
+      tool: z.enum(ORDER_TOOLS).describe("The venue tool the order will be sent to, by its bare name: coinbase_orders_create for spot, futures and equity orders, coinbase_orders_edit for a change to an open order's price or size, coinbase_trading_orders_create for an event contract."),
+      order: z.record(z.string(), z.unknown()).describe("The arguments of that tool call, exactly as they will be sent: same keys, same values. Build this object once and send the same one to this check, to the venue's preview and to the venue. Any difference except the idempotency key (client_order_id, clientOrderId) is a different order and needs its own check."),
+      thesis: z.string().min(CHECK_ORDER_THESIS_MIN).max(CHECK_ORDER_THESIS_MAX).describe("The reason for the trade in the user's own words: why the price or outcome should go the chosen way. Do not rewrite or improve it; the check reads what the user actually wrote. The order's side, size and levels are not a reason."),
+      invalidation: z.string().max(CHECK_ORDER_INVALIDATION_MAX).optional().describe("What would prove the thesis wrong, in the user's own words, if it is not the order's attached stop."),
+      data_sources: z.string().max(CHECK_ORDER_DATA_SOURCES_MAX).optional().describe("Where the price and the other inputs came from, with the time they were read."),
+      probability_basis: z.string().max(CHECK_ORDER_PROBABILITY_BASIS_MAX).optional().describe("Event contracts only: the source of the probability the thesis relies on."),
+      instrument: z.string().max(CHECK_ORDER_INSTRUMENT_MAX).optional().describe("coinbase_orders_edit only, and required there: the product id of the open order being edited, read from the venue."),
+      side: z.enum(CHECK_ORDER_SIDES).optional().describe("coinbase_orders_edit only, and required there: whether the open order being edited is long or short."),
+    },
+    outputSchema: CHECK_ORDER_OUTPUT,
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  }, guardTool("check_order", async (args) => runCheckOrder(args, env)))
 
   // Step 2 (Path B ruling 2026-07-12): the ONLY paid tool. The handler body is
   // the Step 1 handler byte-identical; withX402 owns the 402/verify/settle

@@ -154,7 +154,7 @@ try {
   console.log("2. tools/list: annotations, titles, output schemas")
   const list = await rpc(h, "tools/list", {})
   const tools = list.body.result?.tools ?? []
-  check("five tools", tools.length === 5, tools.map((t) => t.name).join(","))
+  check("six tools", tools.length === 6 && tools.map((t) => t.name).sort().join(",") === "check_order,check_thesis,query_agent_trust,query_pol_certificates,verify_perp_trade,verify_pm_trade", tools.map((t) => t.name).join(","))
   for (const t of tools) {
     const a = t.annotations ?? {}
     check(`${t.name}: four boolean hints`, ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"].every((k) => typeof a[k] === "boolean"), JSON.stringify(a))
@@ -169,6 +169,8 @@ try {
   const by = Object.fromEntries(tools.map((t) => [t.name, t.annotations ?? {}]))
   check("query tools are read-only", by.query_pol_certificates?.readOnlyHint === true && by.query_agent_trust?.readOnlyHint === true)
   check("the free check is read-only, not idempotent, and its description is ASCII", by.check_thesis?.readOnlyHint === true && by.check_thesis?.idempotentHint === false && /^[\x20-\x7e]+$/.test(tools.find((t) => t.name === "check_thesis")?.description ?? "\u00e9"))
+  check("the order check is read-only, not idempotent, and its description is ASCII", by.check_order?.readOnlyHint === true && by.check_order?.idempotentHint === false && /^[\x20-\x7e]+$/.test(tools.find((t) => t.name === "check_order")?.description ?? "\u00e9"))
+  check("the order check takes the venue, the venue tool and the order, and needs a reason", (() => { const t = tools.find((x) => x.name === "check_order")?.inputSchema ?? {}; return ["venue", "tool", "order", "thesis"].every((k) => (t.required ?? []).includes(k)) && t.properties?.tool?.enum?.join(",") === "coinbase_orders_create,coinbase_orders_edit,coinbase_trading_orders_create" })())
   check("paid tools are not read-only and not idempotent", by.verify_pm_trade?.readOnlyHint === false && by.verify_perp_trade?.idempotentHint === false)
 
   console.log("3. successful calls carry structuredContent the SDK accepts")
@@ -203,6 +205,23 @@ try {
   check("verify_pm_trade: unpaid call is a payment-required error", pm.first.body.result?.isError === true, pm.first.text.slice(0, 200))
   check("verify_pm_trade: paid call returns a verdict as structuredContent", ok(pm.paid) && typeof pm.paid.body.result.structuredContent.verdict === "string", pm.paid?.text.slice(0, 400))
   mode.extraction = "perp"
+  // check_order, through the built bundle: the binding it returns is the shared vector's, the exit and the malformed
+  // order spend nothing, and every non-error answer satisfies the declared output schema.
+  const OB = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../skills/djzs-audit-gate/hooks/order-binding.vectors.json"), "utf8"))
+  const fut = OB.vectors.find((v) => v.name === "futures limit buy with attached stop and target")
+  const WHY = "Bitcoin closed back above its 20-day average on rising spot volume after a week of lower lows, so I expect a retest of the prior range high."
+  const ord = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: fut.tool, order: fut.order, thesis: WHY, invalidation: "An hourly close below 47,090 means the reclaim failed." } })
+  const osc = ord.body.result?.structuredContent ?? {}
+  check("check_order: an unpaid call returns a verdict as structuredContent, free and not attested", ok(ord) && osc.status === "OK" && ["PASS", "WAIT", "FAIL"].includes(osc.verdict) && osc.free === true && osc.attested === false, ord.text.slice(0, 400))
+  check("check_order: order_binding is the shared vector's hash and canonical text for that order", osc.order_binding?.sha256 === fut.sha256 && osc.order_binding?.canonical === fut.canonical && osc.order_binding?.scheme === "DJZS-OB-v1", JSON.stringify(osc.order_binding ?? null).slice(0, 300))
+  check("check_order: the audited intent carries the canonical order and its hash", osc.intent?.order === fut.canonical && osc.intent?.order_binding === fut.sha256 && osc.intent?.instrument === "BIP-20DEC30-CDE", JSON.stringify(osc.intent ?? null).slice(0, 300))
+  const exit = OB.vectors.find((v) => v.name === "spot sell is an exit")
+  const ng = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: exit.tool, order: exit.order, thesis: WHY } })
+  check("check_order: an exit is NOT_GATED, a normal result that satisfies the output schema, with no verdict", ok(ng) && ng.body.result.structuredContent.status === "NOT_GATED" && ng.body.result.structuredContent.verdict === undefined && ng.body.result.structuredContent.order_binding?.sha256 === exit.sha256, ng.text.slice(0, 300))
+  const inv = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: "coinbase_orders_create", order: { product_id: "BTC-USDC", side: "buy", type: "market", quote_size: "100" }, thesis: WHY } })
+  check("check_order: a malformed order is a tool error with a fixed code, never a verdict", inv.body.result?.isError === true && inv.body.result.structuredContent?.status === "INVALID" && inv.body.result.structuredContent?.error === "bad_side", inv.text.slice(0, 300))
+  const badTool = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: "coinbase_orders_cancel", order: {}, thesis: WHY } })
+  check("check_order: a venue tool it does not cover is refused by the input schema", badTool.body.error !== undefined || badTool.body.result?.isError === true, badTool.text.slice(0, 200))
   const perp = await paidCall(h, "verify_perp_trade", { intent: PERP_INTENT, bracket: { side: "long", entry: 78000, stop: 76200, target: 83000, taker_fee_bps: 4.5 } })
   check("verify_perp_trade: paid call returns a verdict as structuredContent", ok(perp.paid) && typeof perp.paid.body.result.structuredContent.verdict === "string", perp.paid?.text.slice(0, 400))
 } finally {

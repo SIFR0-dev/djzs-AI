@@ -100,7 +100,7 @@ The gate audits the internal logic of what you submitted. It does not predict wh
 
 ## MCP server
 
-- [Streamable HTTP MCP](${HOST}/mcp): Add ${HOST}/mcp to any MCP client. No key and no account. Tools: check_thesis (free: the same engine and rules, no payment, no receipt, a shared daily pool), verify_pm_trade and verify_perp_trade (${PRICE_HUMAN} each, with a receipt), query_pol_certificates and query_agent_trust (free registry reads).
+- [Streamable HTTP MCP](${HOST}/mcp): Add ${HOST}/mcp to any MCP client. No key and no account. Tools: check_thesis (free: the same engine and rules, no payment, no receipt, a shared daily pool), check_order (free: the same check for one Coinbase order, sent exactly as it will be placed; the verdict carries order_binding, a sha256 of the order, so a gate in front of the venue can match the order placed to the order checked; DJZS places and holds nothing), verify_pm_trade and verify_perp_trade (${PRICE_HUMAN} each, with a receipt), query_pol_certificates and query_agent_trust (free registry reads).
 
 ## Paid endpoints
 
