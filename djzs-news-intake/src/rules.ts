@@ -142,10 +142,10 @@ export const DEADLINE =
 export const LEVEL = /\$\s?\d[\d,]*(\.\d+)?\s?(k|m|b|t|bn|million|billion|trillion)?\b|\b\d+(\.\d+)?\s?%/i;
 
 // ── grouping tokens ──────────────────────────────────────────────────────────
-const HYPE_PREFIX =
+export const HYPE_PREFIX =
   /^[\p{Extended_Pictographic}\p{Regional_Indicator}️‍\s]*(?:(?:just in|breaking|intel|update|new|insight|markets?|wow|huge|interesting|alert|report|latest|now|news|watch|today|exclusive)\s*[:!\-–]\s*)+/iu;
 
-const STOP = new Set(
+export const STOP = new Set(
   (
     "a an the and or but if then than so to of in on at by for from with without into onto over under after before since amid as about against " +
     "between through during per via vs is are was were be been being am has have had do does did doing it its this that these those there here " +

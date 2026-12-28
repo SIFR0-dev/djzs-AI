@@ -6,7 +6,10 @@
 import assert from "node:assert/strict";
 import { ConfigError, readConfig } from "../src/config";
 import { fetchPage, normalizeItem, parseEnvelope, parseRetryAfter, postsUrl } from "../src/cryptopanic";
-import { claimHasTerms, evaluatePacket, missedByAll, packetState, quoteIn, resolveVenue, validatePacket } from "../src/packets";
+import { readdirSync, readFileSync } from "node:fs";
+import { claimHasTerms, evaluatePacket, missedByAll, packetState, quoteIn, resolveVenue, validatePacket, verifyWorkerRefs } from "../src/packets";
+import { canonicalUrl, checkQueryLabel, fromDateFor, newsUrl, parseNews, searchNews, SURF_NEWS_PATH, surfQuery, surfRef, titleOverlap } from "../src/surf";
+import { rankStories, tierOf, type CandRow } from "../src/surfcheck";
 import { afterPage } from "../src/pull";
 import { gradePackets, latencyForGrade, TRIAL_RULE, type GradePacket } from "../src/report";
 import { features, filterTickers, isShouty, NEWS_RULE_VERSION, StoryWindow, tokenize } from "../src/rules";
@@ -369,6 +372,122 @@ await t("grade: zero and negative lags are left out of the latency median", () =
   assert.equal(latencyForGrade([0, 0]).median, null);
 });
 await t("trial rule version is pinned in code", () => assert.equal(TRIAL_RULE.version, "DJZS-NEWS-TRIAL-v1.1"));
+
+// ── surf ─────────────────────────────────────────────────────────────────────
+const SURF_KEY = "sk-test-0123456789abcdefghij";
+await t("surf config: the trial defaults, a pinned host, and the protocol ceiling", () => {
+  assert.equal(cfg.surfBase, "https://api.asksurf.ai/gateway");
+  assert.deepEqual([cfg.surfDailyCredits, cfg.surfMaxPerRun, cfg.surfMinAgeMinutes, cfg.surfMaxAgeHours, cfg.surfResults, cfg.surfPaused], [50, 3, 15, 6, 50, false]);
+  for (const bad of [{ SURF_DAILY_CREDITS: "101" }, { SURF_DAILY_CREDITS: "-1" }, { SURF_BASE: "https://evil.example/gateway" }, { SURF_BASE: "http://api.asksurf.ai/gateway" }, { SURF_PAUSED: "yes" }, { SURF_RESULTS: "500" }, { SURF_MIN_AGE_MINUTES: "360", SURF_MAX_AGE_HOURS: "6" }]) {
+    assert.throws(() => readConfig(env(bad)), ConfigError, JSON.stringify(bad));
+  }
+  assert.equal(readConfig(env({ SURF_BASE: "http://127.0.0.1:8788/gateway" })).surfBase, "http://127.0.0.1:8788/gateway");
+  assert.equal(readConfig(env({ SURF_DAILY_CREDITS: "0" })).surfDailyCredits, 0);
+});
+await t("surf request: one Data API path, four parameters, spaces as %20", () => {
+  const u = newsUrl(cfg.surfBase, "Analyst $BTC $95,000 C++", "2026-11-29", 50);
+  assert.ok(u.startsWith(`https://api.asksurf.ai/gateway${SURF_NEWS_PATH}?`));
+  const p = new URL(u).searchParams;
+  assert.deepEqual([...p.keys()].sort(), ["from", "limit", "q", "sort_by"]);
+  assert.deepEqual([p.get("q"), p.get("from"), p.get("sort_by"), p.get("limit")], ["Analyst $BTC $95,000 C++", "2026-11-29", "relevance", "50"]);
+  assert.ok(!u.includes("+") && u.includes("%20") && u.includes("C%2B%2B"));
+  assert.equal(fromDateFor("2026-12-01T00:30:00.000Z"), "2026-11-30");
+});
+await t("surf: Data API only, never Chat (PROTOCOL v1.4 rule 2): no other Surf path anywhere in src", () => {
+  const dir = new URL("../src/", import.meta.url);
+  for (const f of readdirSync(dir)) {
+    const text = readFileSync(new URL(f, dir), "utf8");
+    assert.ok(!/\/v1\/responses|\/chat\b|surf-2\.0/i.test(text), `${f} names a Chat API path or model`);
+    for (const m of text.matchAll(/["'`](\/v1\/[a-z/-]+)/g)) assert.equal(m[1], SURF_NEWS_PATH, `${f} names ${m[1]}`);
+  }
+});
+await t("surf query: a few distinctive words in headline order, never the headline", () => {
+  const cases: [string, string | null][] = [
+    ["JUST IN: Analyst says $BTC could reach $95,000 by March", "Analyst $BTC reach $95,000 March"],
+    ["Why Ethereum Could Rally 40% Before The Merge Anniversary, Trader Warns", "Ethereum Rally 40% Merge Anniversary Trader"],
+    ["Jane Doe: Bitcoin Will Hit $1M By 2030", "Jane Doe Bitcoin Hit $1M 2030"],
+    ["LATEST: @jane_doe says $ETH will flip $BTC by Q4.\n\nMore below", "jane doe $ETH flip $BTC Q4"],
+    ["$BTC analyst: if this low holds then 41K should not be revisited, an easy invalidation going forward", "$BTC analyst 41K revisited invalidation forward"],
+    ["Report: Bitcoin could hit $150K before year-end", "Bitcoin hit $150K year-end"],
+    ["Wow.", null],
+    ["Bitcoin?", null],
+  ];
+  for (const [title, want] of cases) assert.equal(surfQuery(title), want, title);
+  for (const [title] of cases) assert.ok((surfQuery(title)?.split(" ").length ?? 0) <= 6);
+});
+await t("surf answer: parsed strictly where it is read, unix seconds to ISO", () => {
+  const ok = parseNews({ data: [{ id: "a1", title: "Synthetic headline one", source: "WIRE", url: "https://wire.example/1", published_at: 1796094190, summary: "s", highlights: {} }, { title: "Synthetic two", url: "javascript:alert(1)" }], meta: { total: 101, credits_used: 1, cached: false } });
+  assert.ok(!("error" in ok));
+  if ("error" in ok) return;
+  assert.equal(ok.hits.length, 2);
+  assert.deepEqual(ok.hits[0], { rank: 1, article_id: "a1", title: "Synthetic headline one", source: "WIRE", url: "https://wire.example/1", published_at: "2026-12-01T03:03:10.000Z" });
+  assert.equal(ok.hits[1].url, null, "a non-http link is dropped");
+  assert.deepEqual(ok.meta, { total: 101, credits_used: 1, cached: false, empty_reason: null });
+  assert.deepEqual(parseNews({ meta: { empty_reason: "upstream gap" } }), { hits: [], meta: { total: null, credits_used: null, cached: null, empty_reason: "upstream gap" } });
+  assert.ok("error" in parseNews({ data: { title: "x" } }));
+  assert.ok("error" in parseNews({ data: [{ title: "ok" }, { url: "https://x.example" }] }), "one item without a title rejects the answer");
+  assert.ok("error" in parseNews([]));
+});
+await t("surf request: Bearer key, no redirects followed, every failure classified, the key never kept", async () => {
+  let seen: RequestInit | undefined;
+  const reply = (status: number, body: string, headers: Record<string, string> = {}) => (async (_u: unknown, init?: RequestInit) => ((seen = init), new Response(body, { status, headers }))) as typeof fetch;
+  const ok = await searchNews("https://api.asksurf.ai/gateway/v1/search/news?q=x", SURF_KEY, reply(200, JSON.stringify({ data: [{ title: "Synthetic" }], meta: { credits_used: 1 } })));
+  assert.ok(ok.ok && ok.hits.length === 1 && ok.meta.credits_used === 1);
+  assert.equal(new Headers(seen?.headers).get("authorization"), `Bearer ${SURF_KEY}`);
+  assert.equal(seen?.redirect, "manual");
+  const unauth = await searchNews("u", SURF_KEY, reply(401, JSON.stringify({ error: { code: "UNAUTHORIZED", message: `bad key ${SURF_KEY}` } })));
+  assert.ok(!unauth.ok && unauth.outcome === "http_error" && unauth.errorCode === "UNAUTHORIZED" && unauth.stopPass);
+  assert.ok(!unauth.ok && !unauth.excerpt.includes(SURF_KEY) && unauth.excerpt.includes("REDACTED"), "an echoed key is redacted before anything is kept");
+  const broke = await searchNews("u", SURF_KEY, reply(402, JSON.stringify({ error: { code: "PAID_BALANCE_ZERO" } })));
+  assert.ok(!broke.ok && broke.errorCode === "PAID_BALANCE_ZERO" && broke.stopPass, "out of credits stops the pass");
+  const bad = await searchNews("u", SURF_KEY, reply(422, JSON.stringify({ error: { code: "INVALID_REQUEST" } })));
+  assert.ok(!bad.ok && !bad.stopPass, "a refusal of this one request lets the pass go on");
+  const moved = await searchNews("u", SURF_KEY, reply(302, "", { location: "https://elsewhere.example/" }));
+  assert.ok(!moved.ok && moved.outcome === "http_error" && /redirect not followed/.test(moved.detail));
+  const html = await searchNews("u", SURF_KEY, reply(200, "<html>maintenance</html>"));
+  assert.ok(!html.ok && html.outcome === "parse_error");
+  const shape = await searchNews("u", SURF_KEY, reply(200, JSON.stringify({ data: "nope" })));
+  assert.ok(!shape.ok && shape.outcome === "schema_error");
+  const down = await searchNews("u", SURF_KEY, (async () => { throw new Error(`connect failed for ${SURF_KEY}`); }) as typeof fetch);
+  assert.ok(!down.ok && down.outcome === "network_error" && !down.detail.includes(SURF_KEY));
+});
+await t("surf hints: headline overlap orders a list; a link match names the post's own article", () => {
+  assert.equal(titleOverlap("Analyst says Bitcoin will reclaim $90K by Friday", "Bitcoin to reclaim $90,000 by Friday, analyst says"), 1);
+  assert.equal(titleOverlap("Analyst says Bitcoin will reclaim $90K by Friday", "Solana ETF approved"), 0);
+  assert.equal(canonicalUrl("https://www.Wire.example/news/x/?utm_source=tw&id=3"), "wire.example/news/x?id=3");
+  assert.equal(canonicalUrl("http://wire.example/news/x?id=3"), "wire.example/news/x?id=3");
+  assert.equal(canonicalUrl("https://twitter.com/a/status/1"), canonicalUrl("https://x.com/a/status/1"));
+  assert.equal(canonicalUrl("ftp://wire.example/x"), null);
+});
+await t("surf pass order: falsifier first, one post per story, weak tiers last", () => {
+  const row = (id: number, story: number, f: number, v: number, c: number, signals: string[], seen = "2026-12-01T00:00:00.000Z"): CandRow => ({ id, title: `t${id}`, published_at: seen, first_seen_at: seen, original_url: null, story_key: story, falsifier_shape: f, venue_tie: v, claim_shape: c, signals: JSON.stringify(signals) });
+  assert.deepEqual([tierOf(row(1, 1, 1, 0, 0, [])), tierOf(row(2, 2, 0, 1, 0, ["deadline"])), tierOf(row(3, 3, 0, 0, 1, ["level"])), tierOf(row(4, 4, 0, 0, 1, [])), tierOf(row(5, 5, 0, 1, 0, []))], [1, 2, 3, 4, 5]);
+  const order = rankStories([row(30, 30, 0, 0, 1, []), row(10, 10, 0, 1, 0, []), row(20, 20, 0, 0, 1, ["level"]), row(21, 20, 1, 0, 0, [], "2026-12-01T00:05:00.000Z"), row(40, 40, 0, 0, 1, ["level"]), row(41, 40, 0, 0, 1, ["level"])]);
+  assert.deepEqual(order.map((s) => [s.story_key, s.tier, s.post.id]), [[20, 1, 21], [40, 3, 40], [30, 4, 30], [10, 5, 10]]);
+});
+await t("packet gate (PKT-v1.3): a check citing a Worker Surf search is held to the stored row", async () => {
+  const at = "2026-12-01T03:20:00.000Z";
+  const rows: Record<number, unknown> = {
+    7: { id: 7, post_id: 133, query: "Analyst Bitcoin reclaim $90K Friday", from_date: "2026-11-30", requested_at: at, outcome: "ok", story_key: 133 },
+    8: { id: 8, post_id: 118, query: "btc 41k", from_date: "2026-11-30", requested_at: at, outcome: "ok", story_key: 118 },
+    9: { id: 9, post_id: 133, query: "x y z", from_date: "2026-11-30", requested_at: at, outcome: "http_error", story_key: 133 },
+  };
+  const db = { prepare: () => ({ bind: (id: number) => ({ first: async () => rows[id] ?? null }) }) } as unknown as D1Database;
+  const chk = (id: number, over: Partial<{ query: string; checked_at: string; ref: string; source: string }> = {}) => ({ source: "surf_news", found: false, query: checkQueryLabel("Analyst Bitcoin reclaim $90K Friday", "2026-11-30"), ref: surfRef(id, at), checked_at: at, ...over });
+  assert.deepEqual(await verifyWorkerRefs(db, { post_id: 133, checks: [chk(7)] }, 133), []);
+  assert.deepEqual(await verifyWorkerRefs(db, { post_id: 134, checks: [chk(7)] }, 133), [], "a search on another post in the same story stands");
+  assert.deepEqual(await verifyWorkerRefs(db, { post_id: 133, checks: [{ ...chk(7), ref: "tests/q3/tape/ledger/2026-12-01.json@" + at }] }, 133), [], "a terminal ledger ref is not looked up here");
+  const refused = async (input: Parameters<typeof verifyWorkerRefs>[1], story: number | null, re: RegExp) => {
+    const e = await verifyWorkerRefs(db, input, story);
+    assert.ok(e.some((x) => re.test(x)), `${re} not in ${JSON.stringify(e)}`);
+  };
+  await refused({ post_id: 133, checks: [chk(7, { query: "different words" })] }, 133, /search's own words/);
+  await refused({ post_id: 133, checks: [chk(7, { checked_at: "2026-12-01T03:21:00.000Z", ref: surfRef(7, "2026-12-01T03:21:00.000Z") })] }, 133, /ran at 2026-12-01T03:20:00.000Z/);
+  await refused({ post_id: 134, checks: [chk(8, { query: checkQueryLabel("btc 41k", "2026-11-30") })] }, 134, /neither this post nor in its story/);
+  await refused({ post_id: 133, checks: [chk(9, { query: checkQueryLabel("x y z", "2026-11-30") })] }, 133, /did not complete/);
+  await refused({ post_id: 133, checks: [chk(99)] }, 133, /no Surf search 99/);
+  await refused({ post_id: 133, checks: [chk(7, { source: "youtube_intake" })] }, 133, /source must be surf_news/);
+});
 
 // ── util ─────────────────────────────────────────────────────────────────────
 await t("canonical JSON sorts keys at every depth; quantile interpolates", () => {

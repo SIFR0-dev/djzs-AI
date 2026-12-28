@@ -20,6 +20,14 @@
  *   report [--from ISO] [--to ISO]  the trial grade (pre-registered rule, src/report.ts)
  *   verify-pull CALL_ID           re-hash a stored page and compare with its receipt
  *
+ *   surf-key                      ask for the Surf API key (hidden) and add it to .secrets.json
+ *   surf-check POST_ID "WORDS" [--from YYYY-MM-DD]   one Surf news search with your words: the list, and the check
+ *   file POST_ID found|missed "CLAIM" [VENUE_REF] [FALSIFIER] [--surf ID]   file a trial packet citing that search
+ *   surf [--post ID] [--limit N]  recent Surf searches, automatic and yours
+ *   surf-show ID                  one Surf search with its hits
+ *   surf-run [--now]              an automatic Surf pass now; --now includes stories younger than SURF_MIN_AGE_MINUTES
+ *   verify-surf ID                re-hash a stored Surf answer and compare with its receipt
+ *
  * Prints no secret, ever: only that a value is set, and the paths it wrote.
  */
 import { spawnSync } from "node:child_process";
@@ -39,6 +47,19 @@ const flag = (name) => rest.includes(`--${name}`);
 const opt = (name) => {
   const i = rest.indexOf(`--${name}`);
   return i >= 0 ? rest[i + 1] : undefined;
+};
+/** Positional arguments, with every --flag and the value of a value-taking flag set aside. */
+const VALUE_FLAGS = new Set(["from", "surf", "limit", "post", "since", "to", "out", "reason", "url"]);
+const positional = () => {
+  const out = [];
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i].startsWith("--")) {
+      if (VALUE_FLAGS.has(rest[i].slice(2))) i++;
+      continue;
+    }
+    out.push(rest[i]);
+  }
+  return out;
 };
 const die = (msg) => {
   console.error(`intake: ${msg}`);
@@ -184,10 +205,71 @@ const commands = {
     console.log(got === r.json.sha256 ? `OK  call ${id}: body re-hashes to ${got}` : `MISMATCH  call ${id}: stored ${r.json.sha256}, recomputed ${got}`);
     if (got !== r.json.sha256) process.exit(1);
   },
+
+  // ── Surf ──
+  async "surf-key"() {
+    let v = await askHidden("Surf API key (hidden, press Enter): ");
+    v = v.replace(/\x1b\[20[01]~/g, "").trim(); // bracketed-paste markers, as for the CryptoPanic token
+    if (!/^sk-[\x21-\x7e]{16,256}$/.test(v)) die("that does not look like a Surf API key (sk- then 16-256 visible characters, no spaces); nothing written");
+    writePrivate(SECRETS_FILE, `${JSON.stringify({ ...readSecrets(), SURF_API_KEY: v }, null, 2)}\n`);
+    console.log(`added SURF_API_KEY to ${SECRETS_FILE}. Next: node scripts/intake.mjs push-secrets`);
+  },
+
+  async "surf-check"() {
+    const [id, words] = positional();
+    if (!/^\d+$/.test(id ?? "") || !words) die("usage: surf-check POST_ID '<search words>' [--from YYYY-MM-DD]");
+    const r = await api("/api/surf/check", { method: "POST", body: { post_id: Number(id), query: words, ...(opt("from") ? { from: opt("from") } : {}) } });
+    if (r.status !== 201) show(r);
+    const s = r.json;
+    for (const h of s.hits) console.log(`${h.published_at ?? "(no time)"} | ${h.source ?? "?"} | ${h.title} | ${h.url ?? ""}${h.url_match ? "   <- the post's own article" : ""}`);
+    console.log(`\nSurf search ${s.id}, ${s.requested_at}: ${s.hits.length} shown, ${s.total ?? "?"} articles match the words, ${s.credits_used ?? "?"} credit(s).`);
+    console.log(JSON.stringify(s.check));
+    console.log(`\nSame story in the list, from any outlet? Then:\n  node scripts/intake.mjs file ${id} found|missed '<claim quote>' ['<venue_ref>'] ['<falsifier quote>'] --surf ${s.id}`);
+  },
+
+  async file() {
+    const [id, result, claim, venue, falsifier] = positional();
+    if (!/^\d+$/.test(id ?? "") || !["found", "missed"].includes(result) || !claim) die("usage: file POST_ID found|missed '<claim quote>' ['<venue_ref>'] ['<falsifier quote>'] [--surf SEARCH_ID]");
+    let sid = opt("surf");
+    if (sid != null && !/^\d+$/.test(sid)) die("--surf takes a search id");
+    if (sid == null) {
+      const l = await api(`/api/surf/searches${q({ post_id: id, limit: 50 })}`);
+      if (l.status !== 200) show(l);
+      const ok = l.json.searches.filter((s) => s.outcome === "ok");
+      if (ok.length !== 1) die(ok.length ? `post ${id} has ${ok.length} answered Surf searches (${ok.map((s) => s.id).join(", ")}): name the one you read with --surf ID` : `post ${id} has no answered Surf search of its own: run surf-check first, or name a search on its story with --surf ID`);
+      sid = String(ok[0].id);
+    }
+    const s = await api(`/api/surf/searches/${sid}`);
+    if (s.status !== 200) show(s);
+    if (!s.json.check) die(`Surf search ${sid} did not complete (${s.json.outcome}), so it checked nothing`);
+    const packet = { post_id: Number(id), claim_quote: claim, ...(falsifier ? { falsifier_quote: falsifier } : {}), ...(venue ? { venue_ref: venue } : {}), quote_source: "feed", checks: [{ ...s.json.check, found: result === "found" }] };
+    console.log(`filing post ${id}: Surf ${result}, search ${sid} (${s.json.requested_at})`);
+    show(await api("/api/packets", { method: "POST", body: packet }));
+  },
+
+  surf: async () => show(await api(`/api/surf/searches${q({ post_id: opt("post"), limit: opt("limit") })}`)),
+  async "surf-show"() {
+    const [id] = positional();
+    if (!/^\d+$/.test(id ?? "")) die("usage: surf-show SEARCH_ID");
+    show(await api(`/api/surf/searches/${id}`));
+  },
+  "surf-run": async () => show(await api("/api/surf/run", { method: "POST", body: flag("now") ? { min_age_minutes: 0 } : {} })),
+  async "verify-surf"() {
+    const [id] = positional();
+    if (!/^\d+$/.test(id ?? "")) die("usage: verify-surf SEARCH_ID");
+    const r = await api(`/api/surf/searches/${id}?body=1`);
+    if (r.status !== 200) show(r);
+    if (r.json.body == null) die(`Surf search ${id} has no stored answer (outcome ${r.json.outcome})`);
+    const got = createHash("sha256").update(r.json.body).digest("hex");
+    console.log(got === r.json.body_sha256 ? `OK  Surf search ${id}: body re-hashes to ${got}` : `MISMATCH  Surf search ${id}: stored ${r.json.body_sha256}, recomputed ${got}`);
+    if (got !== r.json.body_sha256) process.exit(1);
+  },
 };
 
 if (!cmd || !commands[cmd]) {
-  console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(2, 21).map((l) => l.replace(/^ \* ?/, "")).join("\n"));
+  const lines = readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n");
+  const end = lines.findIndex((l) => l.startsWith(" * Prints no secret"));
+  console.log(lines.slice(2, end).map((l) => l.replace(/^ \* ?/, "")).join("\n"));
   process.exit(cmd ? 1 : 0);
 }
 await commands[cmd]();

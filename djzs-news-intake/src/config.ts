@@ -23,7 +23,23 @@ export interface Config {
   /** Venue lookups for a packet's venue_ref (packets.ts): the public endpoints Q3's Phase A uses. */
   kalshiBase: string;
   polymarketBase: string;
+  /** Surf news checks (surf.ts, surfcheck.ts). The host is pinned: the API key goes nowhere else. */
+  surfBase: string;
+  /** Credits per UTC day, every Surf search this Worker makes counted. A share of PROTOCOL v1.4's 100. */
+  surfDailyCredits: number;
+  /** Automatic searches per cron run; 0 = none (manual checks still run). */
+  surfMaxPerRun: number;
+  /** A story is searched once its post is this old, so Surf has had time to index the same news. */
+  surfMinAgeMinutes: number;
+  /** ...and not after this: a story the budget never reached is let go, not searched days late. */
+  surfMaxAgeHours: number;
+  /** Results asked for per search (Surf's max is 100; a search costs the same at any size). */
+  surfResults: number;
+  surfPaused: boolean;
 }
+
+/** PROTOCOL v1.4 rule 5: 100 credits a day is the ceiling for all Surf use. This Worker's cap is a share of it. */
+export const SURF_PROTOCOL_CEILING = 100;
 
 export class ConfigError extends Error {}
 
@@ -68,6 +84,17 @@ export function readConfig(env: Env): Config {
 
   const paused = (env.PAUSED ?? "false").toLowerCase();
   if (paused !== "true" && paused !== "false") throw new ConfigError("PAUSED must be true or false");
+  const surfPaused = (env.SURF_PAUSED ?? "false").toLowerCase();
+  if (surfPaused !== "true" && surfPaused !== "false") throw new ConfigError("SURF_PAUSED must be true or false");
+
+  // The Bearer key travels with every Surf request, so the host is pinned, not merely https.
+  const surfBase = baseUrl(env.SURF_BASE, "https://api.asksurf.ai/gateway", "SURF_BASE");
+  const surfHost = new URL(surfBase).hostname;
+  if (surfHost !== "api.asksurf.ai" && surfHost !== "127.0.0.1" && surfHost !== "localhost") throw new ConfigError("SURF_BASE must be on api.asksurf.ai (or a localhost mock)");
+
+  const surfMinAge = int(env.SURF_MIN_AGE_MINUTES, 15, 0, 1440, "SURF_MIN_AGE_MINUTES");
+  const surfMaxAge = int(env.SURF_MAX_AGE_HOURS, 6, 1, 72, "SURF_MAX_AGE_HOURS");
+  if (surfMinAge >= surfMaxAge * 60) throw new ConfigError("SURF_MIN_AGE_MINUTES must be under SURF_MAX_AGE_HOURS, or no story is ever old enough and young enough");
 
   return {
     base,
@@ -83,5 +110,12 @@ export function readConfig(env: Env): Config {
     compareSources,
     kalshiBase,
     polymarketBase,
+    surfBase,
+    surfDailyCredits: int(env.SURF_DAILY_CREDITS, 50, 0, SURF_PROTOCOL_CEILING, "SURF_DAILY_CREDITS (PROTOCOL v1.4 rule 5 caps all Surf use at 100 a day)"),
+    surfMaxPerRun: int(env.SURF_MAX_PER_RUN, 3, 0, 10, "SURF_MAX_PER_RUN"),
+    surfMinAgeMinutes: surfMinAge,
+    surfMaxAgeHours: surfMaxAge,
+    surfResults: int(env.SURF_RESULTS, 50, 1, 100, "SURF_RESULTS"),
+    surfPaused: surfPaused === "true",
   };
 }

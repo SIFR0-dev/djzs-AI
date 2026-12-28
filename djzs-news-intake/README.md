@@ -1,8 +1,8 @@
 # djzs-news-intake
 
-The Daily Narrative Scan's CryptoPanic intake, built for a one-week trial starting 2026-11-29. A Cloudflare Worker polls the CryptoPanic posts API every 20 minutes. It stores every accepted page with its sha256 in D1, removes the ticker tags the text does not support, groups echoed posts into stories, and serves a reading queue to the scan. A pre-registered report grades the trial on day 8, once filing for the 7-day window has closed.
+The Daily Narrative Scan's CryptoPanic intake, built for a one-week trial starting 2026-11-29. A Cloudflare Worker polls the CryptoPanic posts API every 20 minutes. It stores every accepted page with its sha256 in D1, removes the ticker tags the text does not support, groups echoed posts into stories, and serves a reading queue to the scan. After each pull it searches Surf's news index for the newest claim-shaped stories, once each ([Surf](#surf-the-comparison-source-inside-the-worker)). A pre-registered report grades the trial on day 8, once filing for the 7-day window has closed.
 
-**Discovery only.** Nothing here is record-bearing for Q3 (`tests/q3/SCAN_SPEC.md` §13). A post is a lead. Records quote the original article, fetched when they are sealed.
+**Discovery only.** Nothing here is record-bearing for Q3 (`tests/q3/SCAN_SPEC.md` §13). A post is a lead, and so is a Surf hit. Records quote the original article, fetched when they are sealed.
 
 ## The trial
 
@@ -130,6 +130,82 @@ How the gate works:
 - A duplicate is refused.
 - A wrong packet is withdrawn, not deleted: `withdraw ID --reason "…"`.
 
+The Surf check can now run in the Worker instead of the terminal, and the packet can cite it: see [The trial check](#the-trial-check).
+
+## Surf: the comparison source, inside the Worker
+
+Surf's news index is the trial's comparison source (`COMPARE_SOURCES = "surf_news"`). The Worker searches it itself, bound to the claims it already holds. It is never a second feed: that is the 2026-11-01 intake rule. Every Surf call follows `tests/q3/PROTOCOL.md` v1.4:
+- **Tape only.** A Surf hit is a lead and never a receipt or a quote.
+- **Data API only.** The Worker calls one path, `/v1/search/news`, and never the Chat API. A unit test fails if any other Surf path appears in `src/`.
+- **Untrusted data.** Surf's output is stored and shown, never followed.
+
+| | |
+|---|---|
+| What is searched | Stories whose posts the rules mark on topic, not promo, not a question, and worded as a falsifier, a claim or a venue tie. Each story once. |
+| When | After each cron pull, once the post is 15 minutes old (`SURF_MIN_AGE_MINUTES`), and never after 6 hours (`SURF_MAX_AGE_HOURS`). At most 3 a run (`SURF_MAX_PER_RUN`). |
+| Order | 1. falsifier wording; 2. a venue tie with a level or date; 3. a claim with a level or date; 4. a claim; 5. a venue tie. Tiers 4 and 5 are searched only while under half the day's credits are spent. |
+| Words | At most six words from the headline, in headline order: levels, dates, tickers and names first (`DJZS-SURF-v1.0`, `src/surf.ts`). Surf matches most of a query's words, not all of them: on 2026-12-01, adding a nonsense word to a three-word query cut 101 matches to 37, and a 13-word headline matched 8. |
+| Cost | 1 credit a search ($0.006 at list price). The cap is 50 credits a UTC day (`SURF_DAILY_CREDITS`), counting your checks and failed searches. At the cap, the Worker refuses the next search and calls nothing. |
+| Stored | `surf_searches`: every search, with its words, window, time, outcome and credits, and the body as received with its sha256. `surf_hits`: one row per article. See the note below the table. |
+
+`surf_hits` carries two hints. They only order the list and decide nothing:
+- headline overlap with the post, from 0 to 1;
+- whether the hit is the post's own article.
+
+**The 100-credit ceiling is shared.** PROTOCOL v1.4 rule 5 allows 100 Surf credits a day for all Surf use. The Worker's 50 is a share of that ceiling. The terminal client, `tests/q3/tape/surf.ts`, counts only its own ledger and cannot see what the Worker spends. Keep the terminal under the other 50, or change the split here. `config.ts` refuses a cap above 100.
+
+### Turn it on (once)
+
+Apply the migration before deploying the code that reads the new tables. Then add a key used by this Worker only (agents.asksurf.ai, then Dashboard, then Generate API Key), typed only at the hidden prompt.
+
+```
+cd ~/djzs-AI/djzs-news-intake
+npx wrangler d1 migrations apply djzs-news-intake --remote
+npm run deploy
+node scripts/intake.mjs surf-key
+node scripts/intake.mjs push-secrets
+node scripts/intake.mjs health
+```
+
+`health` should show `surf.key_set: true` and `surf.credits_today`. Until the key is set, the Worker calls nothing and records nothing.
+
+### At the desk
+
+To see what the Worker searched in the last hour, closest hits first, query D1 read-only:
+
+```sql
+SELECT s.id, s.post_id, s.kind, s.query, s.requested_at, s.total, s.url_match,
+       h.rank, h.source, h.published_at, h.title, h.url, h.overlap
+FROM surf_searches s JOIN surf_hits h ON h.search_id = s.id
+WHERE s.requested_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour') AND s.outcome = 'ok' AND h.rank <= 10
+ORDER BY s.id, h.overlap DESC;
+```
+
+`total` counts the articles that match the words, not the articles that carry the claim. Read the titles.
+
+### The trial check
+
+This example is synthetic:
+
+```
+cd ~/djzs-AI/djzs-news-intake
+node scripts/intake.mjs surf-check 123456 'analyst btc 41k invalidation'
+node scripts/intake.mjs file 123456 missed 'if this low holds then 41K should not be revisited' 'series:coinbase:BTC-USD:daily-close' 'should not be revisited' --surf 17
+```
+
+- **`surf-check`** searches your words. The window opens the day before the post unless you pass `--from`. It prints the list and the check to cite.
+- **Found or missed.** The same story from any outlet is `found`. The call is yours, made by reading the list.
+- **`file`** builds the packet with that check and files it through the gate.
+- **The gate checks the citation** (`surf_searches/<id>@<time>`) against the stored row (`DJZS-NEWS-PKT-v1.3`): the search was answered, at that time, with those words, for this post or a post in its story.
+- **A miss can be refused outright.** If any Worker Surf answer for the post or its story lists the post's own article, Surf had it, and the gate refuses `missed` whichever search you cite. That link match is the one `found` the Worker can establish without judgment.
+- **Automatic searches can be cited too.** Cite one with `--surf ID` if its words fairly target the claim. That is your call.
+
+A citation of the terminal's ledger (`tests/q3/tape/ledger/<date>.json@<at>`) works as before.
+
+### Stop it
+
+Set `SURF_PAUSED = "true"` (or `PAUSED = "true"`) in a PR, or delete the key: `npx wrangler secret delete SURF_API_KEY`. Runs then call Surf for nothing.
+
 ## Day 8
 
 The post window is the 7 days from the first accepted page. Packets filed up to 24 hours after it closes still count, so the last day's posts reach one daily scan. The verdict is final from then, on day 8; before that the report says `INCOMPLETE`.
@@ -156,6 +232,8 @@ The first line is the verdict in plain words. The JSON below it shows the parts:
 - `calls` is the budget ledger. A row is written before the request goes out.
 - Observability and tracing are off in `wrangler.toml`. A trace would record outbound URLs, and those carry the token.
 - `npm run test:integration` checks that the token is absent from every local D1 file and every log line.
+- The Surf key travels in a header, never in a URL. The Worker follows no redirect, because the key would go with it. `SURF_BASE` is pinned to `api.asksurf.ai`.
+- `surf_searches` is the Surf budget ledger. A row is written before the request goes out. Re-check a stored answer: `node scripts/intake.mjs verify-surf SEARCH_ID`.
 
 ## Rules
 
@@ -186,6 +264,6 @@ npm run test:integration
 npm run build:dry
 ```
 
-The integration test runs the Worker in workerd against `test/mock-cryptopanic.mjs`, from a temporary copy. It never reads or writes this folder's `.dev.vars`.
+The integration test runs the Worker in workerd against `test/mock-cryptopanic.mjs`, from a temporary copy. It never reads or writes this folder's `.dev.vars`. The mock also stands in for Surf's news search. The test drives the automatic pass, the seat check, the credit cap, failures and Worker citations, and checks that the Surf key appears in no stored byte, log line or client output.
 
 `npm run test:integration` also runs `test/regression-trial.mjs`: the scenario that graded `DJZS-NEWS-TRIAL-v1.0` PASS on one echoed headline must not grade PASS under v1.1.

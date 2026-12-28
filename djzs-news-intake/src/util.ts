@@ -37,6 +37,10 @@ export function redact(text: string, secret?: string): string {
   return out;
 }
 
+/** redact() for every secret this Worker holds: the CryptoPanic token and the Surf key. */
+export const redactSecrets = (text: string, env: { CRYPTOPANIC_TOKEN?: string; SURF_API_KEY?: string }): string =>
+  redact(redact(text, env.CRYPTOPANIC_TOKEN?.trim()), env.SURF_API_KEY?.trim());
+
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Parse anything Date accepts into ISO-8601 UTC, or null. */

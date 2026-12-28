@@ -7,6 +7,9 @@
  *
  * Every route is behind `Authorization: Bearer <INTAKE_TOKEN>`. There is no public page: this is an
  * internal tool, not a surface. scripts/intake.mjs is the client.
+ *
+ * Surf (surf.ts, surfcheck.ts) is the comparison source, bound to the claims stored here: after each cron pull
+ * the Worker searches Surf's news index for the newest claim-shaped stories, once each. Tape only, like the feed.
  */
 import { Hono } from "hono";
 import { budgetState } from "./budget";
@@ -17,8 +20,10 @@ import { runPull } from "./pull";
 import { readExport, readQueue, toCsv } from "./queue";
 import { buildReport, TRIAL_RULE } from "./report";
 import { NEWS_RULE_VERSION } from "./rules";
+import { SURF_RULE_VERSION } from "./surf";
+import { listSearches, readSearch, runSurfPass, seatCheck, surfHealth } from "./surfcheck";
 import type { Env } from "./types";
-import { isoOrNull, redact, safeEqual } from "./util";
+import { isoOrNull, redactSecrets, safeEqual } from "./util";
 import { WORKER_VERSION } from "./version";
 
 const app = new Hono<{ Bindings: Env }>();
@@ -50,17 +55,18 @@ app.get("/api/health", async (c) => {
   const r = cfgOr400(c.env);
   if ("error" in r) return c.json({ ok: false, config_error: r.error }, 400);
   const { cfg } = r;
-  const [budget, lastRun, lastOk, posts, underived] = await Promise.all([
+  const [budget, lastRun, lastOk, posts, underived, surf] = await Promise.all([
     budgetState(c.env.DB, cfg, now),
     c.env.DB.prepare(`SELECT id, trigger, started_at, finished_at, status, pages_fetched, new_posts, gap_open, note FROM runs ORDER BY started_at DESC LIMIT 1`).first(),
     c.env.DB.prepare(`SELECT MAX(requested_at) AS t FROM calls WHERE outcome = 'ok'`).first<{ t: string | null }>(),
     c.env.DB.prepare(`SELECT COUNT(*) AS n FROM posts`).first<{ n: number }>(),
     countUnderived(c.env.DB),
+    surfHealth(c.env.DB, cfg, c.env, now),
   ]);
   return c.json({
     ok: true,
     worker_version: WORKER_VERSION,
-    rule_versions: { news: NEWS_RULE_VERSION, packet: PACKET_RULE_VERSION, trial: TRIAL_RULE.version },
+    rule_versions: { news: NEWS_RULE_VERSION, packet: PACKET_RULE_VERSION, trial: TRIAL_RULE.version, surf: SURF_RULE_VERSION },
     config: { plan: cfg.plan, regions: cfg.regions, quota_calls: cfg.quotaCalls, quota_window_days: cfg.quotaWindowDays, daily_cap: cfg.dailyCap, max_pages_per_run: cfg.maxPages, paused: cfg.paused, compare_sources: cfg.compareSources },
     cryptopanic_token_set: Boolean(c.env.CRYPTOPANIC_TOKEN?.trim()),
     budget,
@@ -68,6 +74,7 @@ app.get("/api/health", async (c) => {
     last_ok_call_at: lastOk?.t ?? null,
     posts_total: posts?.n ?? 0,
     posts_underived: underived,
+    surf,
   });
 });
 
@@ -138,6 +145,34 @@ app.post("/api/packets/:id/withdraw", async (c) => {
   return c.json(out.body, out.status as 200);
 });
 
+// Surf. A pass on demand (`min_age_minutes: 0` reaches stories the cron would leave for its next run), the seat's
+// own check for one post, and the stored searches with their hits.
+app.post("/api/surf/run", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { min_age_minutes?: unknown };
+  const m = body.min_age_minutes;
+  if (m !== undefined && !(Number.isInteger(m) && (m as number) >= 0 && (m as number) <= 1440)) return c.json({ error: "min_age_minutes must be an integer in [0, 1440]" }, 400);
+  return c.json(await runSurfPass(c.env, null, { minAgeMinutes: m as number | undefined }));
+});
+
+app.post("/api/surf/check", async (c) => {
+  const out = await seatCheck(c.env, await c.req.json().catch(() => null));
+  return c.json(out.body, out.status as 201);
+});
+
+app.get("/api/surf/searches", async (c) => {
+  const p = c.req.query("post_id");
+  const postId = p && /^\d+$/.test(p) ? Number(p) : null;
+  if (p && postId == null) return c.json({ error: "post_id must be an integer" }, 400);
+  return c.json({ searches: await listSearches(c.env.DB, postId, intParam(c.req.query("limit"), 20, 1, 200)) });
+});
+
+app.get("/api/surf/searches/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isSafeInteger(id)) return c.json({ error: "id must be an integer" }, 400);
+  const row = await readSearch(c.env.DB, id, c.req.query("body") === "1");
+  return row ? c.json(row) : c.json({ error: "no Surf search with that id" }, 404);
+});
+
 app.get("/api/report", async (c) => {
   const r = cfgOr400(c.env);
   if ("error" in r) return c.json({ error: r.error }, 400);
@@ -146,7 +181,7 @@ app.get("/api/report", async (c) => {
 
 app.notFound((c) => c.json({ error: "not found" }, 404));
 app.onError((err, c) => {
-  const msg = redact(String(err), c.env.CRYPTOPANIC_TOKEN);
+  const msg = redactSecrets(String(err), c.env);
   console.error(JSON.stringify({ evt: "error", path: new URL(c.req.url).pathname, msg: msg.slice(0, 500) }));
   return c.json({ error: "internal", detail: msg.slice(0, 300) }, 500);
 });
@@ -154,11 +189,21 @@ app.onError((err, c) => {
 export default {
   fetch: app.fetch,
   async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+    let runId: string | null = null;
     try {
       const s = await runPull(env, "cron");
+      runId = s.run_id;
       console.log(JSON.stringify({ evt: "run", run_id: s.run_id, status: s.status, pages: s.pages_fetched, new_posts: s.new_posts, gap_open: s.gap_open, calls: s.calls, note: s.note, derive: s.derive }));
     } catch (e) {
-      console.error(JSON.stringify({ evt: "run_failed", msg: redact(String(e), env.CRYPTOPANIC_TOKEN).slice(0, 500) }));
+      console.error(JSON.stringify({ evt: "run_failed", msg: redactSecrets(String(e), env).slice(0, 500) }));
+    }
+    // After the pull, on its own: a Surf failure never touches the CryptoPanic receipts, and a failed pull still
+    // leaves earlier stories to search.
+    try {
+      const p = await runSurfPass(env, runId);
+      console.log(JSON.stringify({ evt: "surf", run_id: runId, status: p.status, eligible: p.eligible_stories, searched: p.searched.map((x) => ({ id: x.id, post_id: x.post_id, outcome: x.outcome, hits: x.hits })), skipped: p.skipped, credits_today: p.credits_today, note: p.note }));
+    } catch (e) {
+      console.error(JSON.stringify({ evt: "surf_failed", msg: redactSecrets(String(e), env).slice(0, 500) }));
     }
   },
 };

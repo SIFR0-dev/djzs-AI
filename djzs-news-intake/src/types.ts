@@ -18,6 +18,15 @@ export interface Env {
   COMPARE_SOURCES?: string;
   KALSHI_BASE?: string;
   POLYMARKET_BASE?: string;
+  /** Secret. A Surf Data API key (sk-…), dedicated to this Worker. Absent = no Surf call is ever made. */
+  SURF_API_KEY?: string;
+  SURF_BASE?: string;
+  SURF_DAILY_CREDITS?: string;
+  SURF_MAX_PER_RUN?: string;
+  SURF_MIN_AGE_MINUTES?: string;
+  SURF_MAX_AGE_HOURS?: string;
+  SURF_RESULTS?: string;
+  SURF_PAUSED?: string;
 }
 
 export interface Instrument {
