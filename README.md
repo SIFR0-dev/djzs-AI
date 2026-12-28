@@ -161,18 +161,23 @@ The deployed Worker exposes three tools over streamable HTTP at `/mcp`:
 
 ## Honest v1 posture
 
-What the tool does **not** do yet — recorded deliberately, to be re-ruled before the gate is
-broadly promoted:
+**Updated 2026-12-28.** This section used to record two things `verify_pm_trade` did not do yet.
+Both are in the tool now, so the old wording is corrected here and not deleted:
 
-- **No ProofOfLogic write on the tool.** `verify_pm_trade` returns a `verdict_hash` but does not yet
-  anchor a certificate. Existing Irys certificates are prior-architecture lineage, not output of
-  this tool.
-- **Taxonomy hashes not in the response.** The four hash constants are exported from the frozen
-  tables but are not yet included in the tool's JSON response.
+- **ProofOfLogic write: live.** This section said the tool returned a `verdict_hash` but did not
+  anchor a certificate. An in-scope audit now anchors one to Irys and reports it in
+  `pol_certificate`: `anchored` (with the Irys id), `disabled` when no upload key is configured, or
+  `error`. Anchoring fails open, so the verdict still returns when the write does not. With an
+  `agent_address`, the audit is also written to the on-chain trust score, reported in `trust_score`.
+- **Taxonomy hashes: in the response.** This section said the four hash constants were not
+  included. They are returned under `taxonomy`: `weights_hash`, `taxonomy_hash`, `pm_weights_hash`
+  and `pm_taxonomy_hash`, beside the taxonomy and extraction versions.
 
 The response contract today is: `verdict`, `action`, `risk_score`, `flags`, `unknown_fields`,
-`disagreements` (the per-field sample-agreement telemetry), `verdict_hash`, `extraction_failsafe`,
-`in_scope`, and taxonomy versions.
+`disagreements` (the per-field sample-agreement telemetry), `verdict_hash`, `tally`,
+`extraction_failsafe`, `in_scope`, `taxonomy` (versions and hashes), and `pol_certificate`, with
+`trust_score` when an `agent_address` is given. Field by field:
+[docs/reference/verify-pm-trade.md](docs/reference/verify-pm-trade.md).
 
 ### Where the trust record comes from
 
