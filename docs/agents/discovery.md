@@ -11,7 +11,7 @@ Where an agent, a crawler or a registry finds DJZS without being told.
 | A2A agent card | `https://mcp.djzs.ai/.well-known/agent.json` | Agent card for agent-to-agent clients. |
 | OpenAPI | `https://mcp.djzs.ai/openapi.json` | OpenAPI 3.1 for the free check (`POST /try/verdict`, `GET /try/quota`, `GET /try/example`) and the paid routes with their payment offers. CORS open. |
 | Docs MCP | `https://docs.djzs.ai/~gitbook/mcp` | GitBook's MCP server for these docs: search them and read a page from an MCP client. Streamable HTTP, no key. It reads the docs only; the checks run on `https://mcp.djzs.ai/mcp`. |
-| x402 resources | `https://djzs.ai/.well-known/x402.json` | The two paid resources with their x402 terms. |
+| x402 resources | `https://mcp.djzs.ai/.well-known/x402.json` (same document at `https://mcp.djzs.ai/.well-known/x402`) | The two paid resources with their x402 terms. The only copy, built from the constants the 402 challenge uses; `https://djzs.ai/.well-known/x402.json` redirects to it. |
 | ERC-8004 identity | `agentId` 29515, Identity Registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` on Base | The on-chain agent identity, owned by the DJZS owner wallet. |
 | ERC-8004 registration file | `https://djzs.ai/.well-known/agent-registration.json` (same file at `https://mcp.djzs.ai/.well-known/agent-registration.json`) | Name, description, the MCP and web endpoints, x402 support. The copy on the MCP host lets a reader verify the endpoint's domain. |
 
