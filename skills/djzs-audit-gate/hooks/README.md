@@ -10,10 +10,10 @@ enforce it for Coinbase MCP orders: **no fresh PASS for this exact order, no ord
   those arguments (`order_binding`, scheme DJZS-OB-v1).
 - After each `check_order` call, the hook hashes the same arguments itself and
   records the verdict under that hash.
-- Before `coinbase_orders_create`, `coinbase_orders_edit` (price or size) and a
-  buy through `coinbase_trading_orders_create`, the hook hashes the arguments
-  about to be sent and looks for that hash among the audits of the last
-  15 minutes.
+- Before `coinbase_orders_create`, `coinbase_orders_edit` (any change of size,
+  price, or the attached stop or target) and a buy through
+  `coinbase_trading_orders_create`, the hook hashes the arguments about to be
+  sent and looks for that hash among the audits of the last 15 minutes.
   - Found, PASS, no critical defect: the call continues to Claude Code's normal
     permission prompt.
   - Anything else: the call is denied, and the reason says what to do.
@@ -28,8 +28,14 @@ enforce it for Coinbase MCP orders: **no fresh PASS for this exact order, no ord
 ## What it never holds
 
 Cancels, `coinbase_orders_close_position`, `reduce_only` orders, spot and equity
-sells, event-contract sells, and edits that touch only the attached stop or
-target. A gate must not stand between you and an exit.
+sells, and event-contract sells. A gate must not stand between you and an exit.
+
+An edit is not an exit. An order that passed with a stop could have that stop
+moved away or removed by the next call, so an edit that sets a size, a price,
+or an attached stop or target is held until `check_order` passes that exact
+edit. The hook cannot see the order being edited, so it holds the edit whichever
+way it moves: tightening a stop needs a check too. Cancelling the order and
+closing the position never do.
 
 It never prints "allow". It only subtracts permission, so Coinbase's preview,
 spend limits and your own confirmation all still apply. If the hook itself
@@ -80,8 +86,9 @@ breaks, the order is refused.
 
 4. Check the refusal: ask Claude Code to place a small Coinbase order without
    auditing it. The call must come back refused with a line starting
-   `DJZS gate:`. Set your Coinbase order limit to 0 first, so a hook that is
-   not loaded cannot cost you anything.
+   `DJZS gate:`. First set your Coinbase per-order limit below that order's
+   size (coinbase.com/settings/agents), so that if the hook is not loaded
+   Coinbase refuses the order instead.
 5. Check the pass: have it run `check_order` on that same order with a reason,
    then look in `~/.djzs-gate/`. A file named `audit-...json` means the hook
    read the verdict. A file named `last-unread.json` and no `audit-` file means
@@ -109,11 +116,15 @@ It does not hold the reason. Records older than a day are deleted.
 - It holds the three Coinbase MCP order tools. It does not see an order placed
   another way: the Coinbase CLI, an API key in a script, or the Coinbase app.
   It does not hold conversions, transfers, staking or leverage settings.
-- It cannot see your positions. So it cannot tell a futures sell that closes a
-  long from one that opens a short, and holds both: exit with
-  `coinbase_orders_close_position`. It cannot tell an edit that moves a stop
-  from one that reprices an entry, and holds both: attach the stop and target
-  to the entry, where they are audited with it.
+- It cannot see your positions or your open orders. So it cannot tell a
+  futures sell that closes a long from one that opens a short, and holds both:
+  exit with `coinbase_orders_close_position`. It cannot tell an edit that
+  tightens a stop from one that removes it, or one that cuts a size from one
+  that raises it, and holds them all. Attach the stop and target to the entry,
+  where they are audited with it.
+- When DJZS cannot be reached, or the day's free checks are used up, no held
+  order or edit goes through. Cancel and close still do, and so does anything
+  you do yourself in Coinbase.
 - It treats a spot, equity or event-contract sell as an exit. If the venue lets
   such a sell open a new position, that order is not held.
 - If Coinbase rejects an order the gate let through, the audit is spent. Run

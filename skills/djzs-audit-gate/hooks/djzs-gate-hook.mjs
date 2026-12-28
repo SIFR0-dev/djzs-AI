@@ -32,6 +32,7 @@ export const ORDER_DECIMAL_KEYS = [
   "quote_size", "base_size", "limit_price", "stop_price", "attached_stop_loss_price", "attached_take_profit_price",
   "min_price", "max_price", "allocated_margin", "orderQty", "orderQuoteQty",
 ];
+export const ORDER_EDIT_TERM_KEYS = ["base_size", "limit_price", "attached_stop_loss_price", "attached_take_profit_price"];
 const SPOT_PAIR_RE = /^[A-Z0-9]+-(USD|USDC|USDT|EUR|GBP|BTC|ETH)$/;
 const ORDER_MAX_DEPTH = 6;
 const PLAIN_DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/;
@@ -108,8 +109,10 @@ function orderIsSpotLike(order) {
   return SPOT_PAIR_RE.test(String(order.product_id ?? "").toUpperCase());
 }
 
-// Does the gate hold this order? Only an order that opens or increases exposure. A gate must not stand
-// between a trader and an exit.
+// Does the gate hold this order? An order that opens or increases exposure, and an edit that changes any term
+// of an open order: size, price, or the attached stop and target. The order being edited is not in the
+// arguments, so a stop moved away or removed cannot be told from one moved closer: every such edit is held.
+// A gate must not stand between a trader and an exit: a cancel and a close never reach this function.
 export function orderIsGated(tool, order) {
   if (tool === "coinbase_orders_create") {
     if (order.reduce_only === true) return false;
@@ -118,7 +121,7 @@ export function orderIsGated(tool, order) {
   }
   if (tool === "coinbase_orders_edit") {
     const set = (k) => order[k] !== null && order[k] !== undefined;
-    return set("base_size") || set("limit_price");
+    return ORDER_EDIT_TERM_KEYS.some(set) || (set("cancel_attached_order") && order.cancel_attached_order !== false);
   }
   return order.side !== "sell";
 }
@@ -249,7 +252,7 @@ function differingKeys(auditedCanonical, sentCanonical) {
   } catch { return []; }
 }
 
-const HOW = (tool) => `Call check_order on the DJZS server with venue "coinbase", tool "${tool}" and order set to exactly the arguments of this call, plus the user's reason and what would prove it wrong.`;
+const HOW = (tool) => `Call check_order on the DJZS server with venue "coinbase", tool "${tool}" and order set to exactly the arguments of this call, plus the user's reason and what would prove it wrong.${tool === "coinbase_orders_edit" ? " For an edit, also send the open order's instrument and side (long or short). To get out instead, cancel the order or close the position: neither is held." : ""}`;
 
 function gate(input) {
   const m = ORDER_TOOL.exec(String(input.tool_name || ""));
@@ -257,7 +260,7 @@ function gate(input) {
   const tool = m[1];
   const order = input.tool_input;
   if (!isPlainObject(order)) return deny("the order's arguments could not be read, so the order is refused.");
-  if (!orderIsGated(tool, order)) return; // an exit: never held
+  if (!orderIsGated(tool, order)) return; // an exit, or an edit that sets nothing: never held
   const sent = orderBinding(tool, order);
   const now = Date.now();
   const { fresh, used } = loadRecords(now);

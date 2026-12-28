@@ -29,9 +29,12 @@
  * differ in any argument but the idempotency key are different orders, by design: a changed price, size, stop,
  * target, type or portfolio needs its own check.
  *
- * WHICH ORDERS A GATE HOLDS (orderIsGated). Only orders that open or increase exposure. A cancel, a close, a
- * reduce-only order, a spot or equity sell, an event-contract sell and an edit that touches only the attached exits
- * are never held: a gate must not stand between a trader and an exit.
+ * WHICH ORDERS A GATE HOLDS (orderIsGated). An order that opens or increases exposure, and an edit that changes any
+ * term of an open order: its size, its price, or its attached stop and target. An edit is held whichever way it
+ * moves, because the order being edited is not in the arguments: a size raised, a stop moved away and a stop removed
+ * each leave an order that was never checked, and from the arguments alone none can be told from its opposite. A
+ * cancel, a close, a reduce-only order, a spot or equity sell and an event-contract sell are never held: a gate must
+ * not stand between a trader and an exit.
  */
 import { sha256Hex } from "../../server/engine-v2/hash"
 
@@ -48,6 +51,8 @@ export const ORDER_DECIMAL_KEYS: readonly string[] = [
   "quote_size", "base_size", "limit_price", "stop_price", "attached_stop_loss_price", "attached_take_profit_price",
   "min_price", "max_price", "allocated_margin", "orderQty", "orderQuoteQty",
 ]
+/** The terms of an open order that an edit can set. Top level only. An edit that sets one is held. */
+export const ORDER_EDIT_TERM_KEYS: readonly string[] = ["base_size", "limit_price", "attached_stop_loss_price", "attached_take_profit_price"]
 /** A spot pair id: BASE-QUOTE with a quote currency Coinbase lists spot pairs in. Futures ids have three parts. */
 export const SPOT_PAIR_RE = /^[A-Z0-9]+-(USD|USDC|USDT|EUR|GBP|BTC|ETH)$/
 /** Deeper nesting than any venue order has. Past it the order is refused rather than hashed in part. */
@@ -153,7 +158,8 @@ export function orderIsSpotLike(order: Record<string, unknown>): boolean {
 
 /**
  * Does a gate hold this order until a check covers it? Only values exactly as the venue takes them count as an
- * exit ("SELL", "sell", true): anything else is held.
+ * exit ("SELL", "sell", true): anything else is held. An edit is held when it sets any term of the open order, or
+ * says anything but `false` about removing the attached exits; an edit that sets none changes nothing.
  */
 export function orderIsGated(tool: OrderTool, order: Record<string, unknown>): boolean {
   if (tool === "coinbase_orders_create") {
@@ -163,7 +169,7 @@ export function orderIsGated(tool: OrderTool, order: Record<string, unknown>): b
   }
   if (tool === "coinbase_orders_edit") {
     const set = (k: string) => order[k] !== null && order[k] !== undefined
-    return set("base_size") || set("limit_price")
+    return ORDER_EDIT_TERM_KEYS.some(set) || (set("cancel_attached_order") && order.cancel_attached_order !== false)
   }
   return order.side !== "sell"
 }

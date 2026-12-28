@@ -32,10 +32,10 @@ do **not** require the gate.
 ## Coinbase MCP (Coinbase for Agents)
 
 The gate fires before these Coinbase MCP tools: `coinbase_orders_create`,
-`coinbase_orders_edit` when the edit changes size or price, and a buy through
-`coinbase_trading_orders_create`. It never gates `coinbase_orders_cancel`,
-`coinbase_orders_close_position`, a `reduce_only` order, a spot, equity or
-event-contract sell, or an edit of the attached stop and target only: exits and
+`coinbase_orders_edit` when the edit changes the size, the price or the
+attached stop or target, and a buy through `coinbase_trading_orders_create`.
+It never gates `coinbase_orders_cancel`, `coinbase_orders_close_position`, a
+`reduce_only` order, or a spot, equity or event-contract sell: exits and
 cancels always go through.
 
 **The audit for a Coinbase order is `check_order`, not `check_thesis`** (1.0.5).
@@ -65,7 +65,8 @@ flow below; that flow's paid tools are for MetaMask actions and for receipts.
 4. **Read the answer.**
    - `OK` with verdict `PASS` and no critical flag: `EXECUTE`.
    - `OK` with `WAIT` or `FAIL`: `HALT`. Report what it named. Fix and check again.
-   - `NOT_GATED`: the order is an exit. No check was needed; proceed.
+   - `NOT_GATED`: the order is an exit, or an edit that sets nothing. No check
+     was needed; proceed.
    - `INVALID`: the order object is malformed as named. Nothing was checked.
    - `LIMIT_REACHED` or `UNAVAILABLE`: `HALT`. No verdict is not a PASS.
 5. **Hand off on EXECUTE.** `coinbase_orders_preview` with the same object,
@@ -74,10 +75,16 @@ flow below; that flow's paid tools are for MetaMask actions and for receipts.
    (`client_order_id`, `clientOrderId`) is a different order and needs its own
    check. One check covers one order, for 15 minutes.
 
-- **Exits.** To leave a futures position use `coinbase_orders_close_position`.
-  A plain futures sell is held, because it can open a short. A stop moved after
-  the entry by editing its price is held too: attach the stop at entry, or the
-  user moves it in Coinbase.
+- **Exits.** To leave a futures position use `coinbase_orders_close_position`;
+  to drop an open order use `coinbase_orders_cancel`. Neither is ever held. A
+  plain futures sell is held, because it can open a short.
+- **Edits.** An edit that moves, removes or adds an open order's attached stop
+  or target is held like a new order, and so is one that changes its size or
+  price. After the edit the order is not the one that was checked, and the edit
+  alone does not show which way it moved. Check that exact edit with
+  `check_order` first. `order_facts` in the answer says when an edit leaves the
+  order without a stop: Coinbase's tool says an attached edit replaces both
+  legs, so send both prices to keep both.
 - **Prediction markets in the Claude web, desktop and mobile apps: audit-only.**
   Those apps block Kalshi orders. Report the verdict and "Not placed: this app
   blocks prediction-market orders." Claude Code and the Coinbase CLI are not
@@ -282,6 +289,9 @@ common HALT; it is still HALT.
 - **The hook matches on that hash.** It recomputes it from the arguments sent
   to Coinbase. No memo wording is read. `check_thesis` and the paid tools no
   longer unlock a Coinbase order.
+- **An edit of an open order's attached stop or target is held.** 1.0.4 let it
+  through as an exit. It is not one: an order that passed with a stop could
+  have that stop moved away or removed by the next call.
 - Receipts for a Coinbase order: post the returned `intent` to the paid route.
 
 ### 1.0.4 — 2026-12-27

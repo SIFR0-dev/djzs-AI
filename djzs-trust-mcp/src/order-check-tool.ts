@@ -27,7 +27,13 @@
  * WHAT IT NEVER DOES. It does not place, route, hold or preview an order, it holds no venue credential, and it
  * never picks a trade. Coinbase is the venue the caller names; it is not a party to the check.
  *
- * NOT GATED. An exit (orderIsGated false) is answered NOT_GATED before any quota is taken: no check is needed.
+ * NOT GATED. An exit, or an edit that sets nothing (orderIsGated false), is answered NOT_GATED before any quota is
+ * taken: no check is needed.
+ *
+ * EDITS. An edit carries only what it changes, so the caller sends the open order's instrument and side beside it.
+ * An edit that sets a size, a price or an attached stop or target is checked like an order: after it the open order
+ * is not the one that was checked. When the edit removes the attached exits, or sends a target and no stop, the memo
+ * says so on a line of its own (`attached_exits`), written from the edit's own arguments.
  *
  * LIMITS. The shared MCP row and the global free cap, as for check_thesis. A refusal is a normal tool result with
  * isError, never a thrown error. Error text is fixed: nothing the caller sent is echoed back.
@@ -36,7 +42,7 @@ import type { ModelFn } from "../../server/engine-v2/extraction-layer"
 import { handleTryVerdict, mcpDailyLimit, TRY_MAX_INTENT_BYTES, TRY_MCP_QUOTA_KEY, type TryEnv } from "./try-route"
 import {
   canonicalDecimal, numberToDecimalText, orderBinding, orderIsGated, orderIsSpotLike, OrderBindingError,
-  ORDER_TOOLS, ORDER_VENUES, type OrderBinding, type OrderTool, type OrderVenue,
+  ORDER_EDIT_TERM_KEYS, ORDER_TOOLS, ORDER_VENUES, type OrderBinding, type OrderTool, type OrderVenue,
 } from "./order-binding"
 import { PERP_RESOURCE, PM_RESOURCE, PRICE_USD } from "./http-x402-bazaar.v2"
 
@@ -58,8 +64,10 @@ export const CHECK_ORDER_DESCRIPTION =
   "audited memo's order lines from the order itself, so the verdict is about that order and no other. Returns PASS, WAIT or FAIL " +
   "with the reasons and order_binding: a sha256 over the order's canonical form (DJZS-OB-v1). A gate in front of the venue " +
   "recomputes that hash from the arguments actually sent; change any argument except the idempotency key and the order needs " +
-  "a new check. USE THIS TOOL before every Coinbase order that opens or increases a position. Cancels, closes, reduce-only " +
-  "orders and spot sells are exits: they are never gated, and the result says NOT_GATED without using a check. " +
+  "a new check. USE THIS TOOL before every Coinbase order that opens or increases a position, and before every edit that " +
+  "changes an open order's size, price or attached stop or target (send the open order's instrument and side with an edit). " +
+  "Cancels, closes, reduce-only orders and spot sells are exits: they are never gated, and the result says NOT_GATED without " +
+  "using a check. " +
   "This tool does NOT place, route or hold any order, and it does NOT write a receipt. Same engine and rules as the paid " +
   "audit. Shared daily limit across all callers; when it is used up the result says so. " +
   "A verdict grades whether the reasoning is stated, falsifiable and bounded. It does not predict the outcome and is not advice."
@@ -100,7 +108,7 @@ export const ORDER_FAULTS = {
   bad_type: "order.type must be market, limit, stop_limit, bracket, twap or scaled, exactly as it will be sent",
   bad_size: "order needs exactly one of quote_size and base_size, as a positive decimal",
   missing_order_id: "order.order_id is required, exactly as it will be sent",
-  bad_edit_value: "order.base_size and order.limit_price must be positive decimals when present",
+  bad_edit_value: "in an edit, base_size, limit_price and the attached prices must be positive decimals when present, cancel_attached_order must be true or false, and true cannot be sent with an attached price",
   edit_needs_position: "an edit needs instrument and side (long or short) beside the order: read them from the open order first",
   bad_instrument: "instrument must be a venue product id: letters, digits, dots and dashes, at most 80 characters",
   missing_symbol: "order.symbol is required, exactly as it will be sent",
@@ -152,7 +160,11 @@ export function validateOrder(tool: OrderTool, order: Record<string, unknown>): 
   }
   if (tool === "coinbase_orders_edit") {
     if (!text(order.order_id)) return "missing_order_id"
-    if ((set(order.base_size) && !positive(order.base_size)) || (set(order.limit_price) && !positive(order.limit_price))) return "bad_edit_value"
+    if (ORDER_EDIT_TERM_KEYS.some((k) => set(order[k]) && !positive(order[k]))) return "bad_edit_value"
+    const cancel = order.cancel_attached_order
+    if (set(cancel) && typeof cancel !== "boolean") return "bad_edit_value"
+    // Removing the attached exits and setting one is not an edit the memo below could state truthfully.
+    if (cancel === true && (set(order.attached_stop_loss_price) || set(order.attached_take_profit_price))) return "bad_edit_value"
     return null
   }
   if (!text(order.symbol)) return "missing_symbol"
@@ -207,6 +219,11 @@ export function orderIntent(args: CheckOrderArgs, binding: OrderBinding): { kind
   const reason = { thesis: args.thesis, ...(args.invalidation ? { invalidation: args.invalidation } : {}) }
   if (args.tool === "coinbase_orders_edit") {
     const size = positive(o.base_size)
+    // What the edit does to the attached exits, when that is anything but "sets a stop". From the edit's own
+    // arguments: nothing about the open order is assumed.
+    const exits = o.cancel_attached_order === true ? "removed by this edit"
+      : set(o.attached_take_profit_price) && !set(o.attached_stop_loss_price) ? "this edit sends a target and no stop"
+      : null
     return {
       kind: "perp",
       intent: {
@@ -216,6 +233,7 @@ export function orderIntent(args: CheckOrderArgs, binding: OrderBinding): { kind
         order_type: "edit of an open order",
         ...(asNumber(o.limit_price) === undefined ? {} : { entry: asNumber(o.limit_price) }),
         ...levels,
+        ...(exits ? { attached_exits: exits } : {}),
         ...(size ? { size: `${size} (new total base_size)` } : {}),
         ...reason,
         ...tail,
@@ -270,13 +288,15 @@ export function orderFacts(tool: OrderTool, order: Record<string, unknown>): { s
   if (tool === "coinbase_trading_orders_create") return null
   const stop_attached = positive(order.attached_stop_loss_price) !== null
   const target_attached = positive(order.attached_take_profit_price) !== null
-  return {
-    stop_attached,
-    target_attached,
-    ...(stop_attached ? {} : { note: tool === "coinbase_orders_edit"
-      ? "This edit attaches no stop. Whether the open order already has one is not something this check can see."
-      : "This order carries no attached stop. If the verdict counted a stop, it is one the thesis states: the venue will not enforce it." }),
-  }
+  const note = stop_attached ? null
+    : tool !== "coinbase_orders_edit"
+      ? "This order carries no attached stop. If the verdict counted a stop, it is one the thesis states: the venue will not enforce it."
+      : order.cancel_attached_order === true
+        ? "This edit removes the order's attached stop and target. If the verdict counted a stop, it is one the thesis states: the venue will not enforce it."
+        : target_attached
+          ? "This edit sends an attached target and no attached stop. Coinbase's tool says an attached edit replaces both legs, so the order may be left with no stop."
+          : "This edit sends no attached stop. Whether the open order already has one is not something this check can see."
+  return { stop_attached, target_attached, ...(note ? { note } : {}) }
 }
 
 const invalid = (fault: OrderFault) => out({ status: "INVALID", free: true, error: fault, detail: ORDER_FAULTS[fault] }, true)
@@ -313,13 +333,13 @@ export async function runCheckOrder(args: CheckOrderArgs, env: TryEnv, modelFn?:
   const order_binding = { scheme: binding.scheme, venue: binding.venue, tool: binding.tool, sha256: binding.sha256, canonical: binding.canonical }
   const order_facts = orderFacts(args.tool, args.order)
 
-  // 3. an exit is never held, so it needs no check and spends none.
+  // 3. an exit, or an edit that sets nothing, is never held: it needs no check and spends none.
   if (!orderIsGated(args.tool, args.order)) {
     return out({
       status: "NOT_GATED",
       free: true,
       order_binding,
-      detail: "This order is an exit: a reduce-only order, a spot, equity or event-contract sell, or an edit of the attached exits only. Exits are never gated. No check was run and none is needed.",
+      detail: "This order is not gated: it is a reduce-only order, a spot, equity or event-contract sell, or an edit that sets no size, price or attached stop or target. No check was run and none is needed.",
     })
   }
   if (args.tool === "coinbase_orders_edit") {

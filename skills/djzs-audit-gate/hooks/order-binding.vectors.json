@@ -1,6 +1,6 @@
 {
   "scheme": "DJZS-OB-v1",
-  "about": "Shared test vectors for the order binding. Two implementations exist: djzs-trust-mcp/src/order-binding.ts (the DJZS server) and skills/djzs-audit-gate/hooks/djzs-gate-hook.mjs (the gate hook). Each must reproduce every canonical text, hash and held-or-not answer here, treat every `equal` group as one order, every `different` pair as two, and refuse every `refused` order with the fault named. sha256 is over the UTF-8 bytes of canonical. Regenerate nothing by hand: a change here is a change of scheme.",
+  "about": "Shared test vectors for the order binding. Two implementations exist: djzs-trust-mcp/src/order-binding.ts (the DJZS server) and skills/djzs-audit-gate/hooks/djzs-gate-hook.mjs (the gate hook). Each must reproduce every canonical text, hash and held-or-not answer here, treat every `equal` group as one order, every `different` pair as two, and refuse every `refused` order with the fault named. sha256 is over the UTF-8 bytes of canonical. The canonical texts and hashes are the scheme: a change to one is a new scheme version. The held-or-not answers (`gated`) are written by hand, one per vector, and are the gate's policy: a change to one must reach both implementations together.",
   "vectors": [
     {
       "name": "spot market buy, sized in the quote currency",
@@ -157,7 +157,7 @@
       "gated": true
     },
     {
-      "name": "edit of the attached exits only is not held",
+      "name": "edit of the attached stop and target is held: the order would no longer be the one that was checked",
       "tool": "coinbase_orders_edit",
       "order": {
         "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
@@ -166,10 +166,10 @@
       },
       "canonical": "{\"order\":{\"attached_stop_loss_price\":\"47000\",\"attached_take_profit_price\":\"52000\",\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
       "sha256": "0x16d42de357e05b4f50dc36cd5c81c82758bf5df727a083bd1f000eec7065f53c",
-      "gated": false
+      "gated": true
     },
     {
-      "name": "edit that removes the attached exits is not held",
+      "name": "edit that removes the attached exits is held",
       "tool": "coinbase_orders_edit",
       "order": {
         "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
@@ -177,7 +177,29 @@
       },
       "canonical": "{\"order\":{\"cancel_attached_order\":true,\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
       "sha256": "0x67ae26bb20f4b984da719e371664fa7e0626f79b3e99ff97099892a6fb598620",
-      "gated": false
+      "gated": true
+    },
+    {
+      "name": "edit that sends a target and no stop is held",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "attached_take_profit_price": "52000"
+      },
+      "canonical": "{\"order\":{\"attached_take_profit_price\":\"52000\",\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0x5adb1f8c2ed59a9e9987c1df2432fa8b3c6099b767bb58e9ab8e48c3f4393a89",
+      "gated": true
+    },
+    {
+      "name": "edit that sends only a stop is held",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "attached_stop_loss_price": "47000"
+      },
+      "canonical": "{\"order\":{\"attached_stop_loss_price\":\"47000\",\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0xa4ccd8bee3153350433beeeb11ebd50400a952de9c65f4781796158258935d7b",
+      "gated": true
     },
     {
       "name": "edit of the price is held",
@@ -199,6 +221,73 @@
       },
       "canonical": "{\"order\":{\"base_size\":\"0.002\",\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
       "sha256": "0xa4afccd99604ef3712feed440e1af12f928a3d9dd0a1120e6c3c565f810c405e",
+      "gated": true
+    },
+    {
+      "name": "edit that says to keep the attached exits and sets nothing changes nothing",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "cancel_attached_order": false
+      },
+      "canonical": "{\"order\":{\"cancel_attached_order\":false,\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0xd5ea0b87f0cb9d59bcca2ed749a2ed550293e85f17129d4bd725c96337639108",
+      "gated": false
+    },
+    {
+      "name": "edit that names the order and sets nothing changes nothing",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "product_type": "FUTURE"
+      },
+      "canonical": "{\"order\":{\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\",\"product_type\":\"FUTURE\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0x4e08973c2cfaae896a7e18baa891688018f8af9fa903aa5cc85ec21d8a350520",
+      "gated": false
+    },
+    {
+      "name": "edit whose only term is null changes nothing",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "limit_price": null,
+        "attached_stop_loss_price": null
+      },
+      "canonical": "{\"order\":{\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0x34e88c4c8960c21c7772f40eb64c1328aa84bf754d223a1ada60d6a6068d52d1",
+      "gated": false
+    },
+    {
+      "name": "cancel_attached_order as the text \"false\" is not false, so the edit is held",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "cancel_attached_order": "false"
+      },
+      "canonical": "{\"order\":{\"cancel_attached_order\":\"false\",\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0x2f76c99210eb06a4abed11f6c9a0854b5fffca00c361f0c56991cd3855b726c3",
+      "gated": true
+    },
+    {
+      "name": "edit whose price is empty text still sets a price, so it is held",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "limit_price": ""
+      },
+      "canonical": "{\"order\":{\"limit_price\":\"\",\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0x9199ff0ea279b42faaf7b4058732bc141e700c1103a1915b93bca1cb4e0637c5",
+      "gated": true
+    },
+    {
+      "name": "edit whose size is zero still sets a size, so it is held",
+      "tool": "coinbase_orders_edit",
+      "order": {
+        "order_id": "0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11",
+        "base_size": 0
+      },
+      "canonical": "{\"order\":{\"base_size\":\"0\",\"order_id\":\"0f6b1c1e-7a52-4b0e-9d0c-2f2f6f6a9a11\"},\"scheme\":\"DJZS-OB-v1\",\"tool\":\"coinbase_orders_edit\",\"venue\":\"coinbase\"}",
+      "sha256": "0x2e0441860b3d67bfe5ec295c127791d0ff90047dff35365d6b16332ac99dde66",
       "gated": true
     },
     {

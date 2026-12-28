@@ -322,7 +322,7 @@ const CHECK_THESIS_OUTPUT = z.looseObject({
   verdict_hash: z.string().nullable().optional(),
 })
 const CHECK_ORDER_OUTPUT = z.looseObject({
-  status: z.string().describe("OK (a verdict follows), NOT_GATED (the order is an exit: no check is needed and none was run), INVALID (the order or the text beside it needs fixing; nothing was checked), LIMIT_REACHED (free checks used up for today) or UNAVAILABLE"),
+  status: z.string().describe("OK (a verdict follows), NOT_GATED (the order is an exit, or an edit that sets nothing: no check is needed and none was run), INVALID (the order or the text beside it needs fixing; nothing was checked), LIMIT_REACHED (free checks used up for today) or UNAVAILABLE"),
   free: z.boolean().describe("Always true: this tool never charges"),
   attested: z.boolean().optional().describe("Always false: no receipt is written"),
   order_binding: z.looseObject({
@@ -414,7 +414,7 @@ const SERVER_INSTRUCTIONS = [
   "1. Checking a counterparty agent (free, read-only): call query_agent_trust with its wallet address for its pass/fail record, and query_pol_certificates to read its individual audit certificates.",
   `2. Before opening, sizing or increasing a position: send the thesis in the user's own words. Prediction-market bets go to verify_pm_trade; perpetual and spot trades go to verify_perp_trade. Each audit costs ${VERIFY_PM_TRADE_PRICE_USD.toFixed(2)} USDC via x402 on Base and anchors a permanent certificate, so confirm with the user before calling. A thesis sent to the wrong tool is refused without charge.`,
   "2a. No wallet, or not ready to pay: call check_thesis. It is free, returns the same PASS, WAIT or FAIL with the reasons, and writes no receipt. It has a shared daily limit.",
-  "2b. Before a Coinbase order that opens or increases a position: call check_order with the venue tool's name and the order arguments exactly as they will be sent, plus the user's reason and what would prove it wrong. It is free. The verdict covers that one order: order_binding is a hash of the order, and a gate in front of the venue matches on it. DJZS never places, routes or holds an order.",
+  "2b. Before a Coinbase order that opens or increases a position, or an edit that changes an open order's size, price or attached stop or target: call check_order with the venue tool's name and the order arguments exactly as they will be sent, plus the user's reason and what would prove it wrong. It is free. The verdict covers that one order: order_binding is a hash of the order, and a gate in front of the venue matches on it. DJZS never places, routes or holds an order.",
   "3. Act on the verdict: PASS (action PROCEED) means the thesis is complete and bounded; WAIT (action HALT) means fields named in halt_reason could not be resolved, so clarify and re-audit; FAIL means do not execute as stated until the flagged defects are fixed.",
   "A verdict grades whether the reasoning is stated, falsifiable and bounded, not whether the trade will win.",
 ].join("\n")

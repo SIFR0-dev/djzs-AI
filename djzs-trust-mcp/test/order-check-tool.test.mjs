@@ -12,6 +12,8 @@
  *   - every line of the memo begins with a field the server wrote: the caller's line breaks are spaces, and an id that
  *     is not an id is sent back, so caller text can never pass for the `order:` or `order_binding:` line;
  *   - order_facts says whether the order itself carries a stop, so a stop that is only stated is not taken for one;
+ *   - an edit of an open order's attached stop and target is checked like an order, and the memo says so when the
+ *     edit removes the exits or sends a target and no stop;
  *   - an exit is answered NOT_GATED with no check spent; a malformed order is INVALID with no check spent, a fixed
  *     sentence, and none of the caller's text;
  *   - it shares check_thesis's daily row; past the cap, or on an outage, there is no verdict and the slot is released;
@@ -206,18 +208,44 @@ const call = (o, env, model) => runCheckOrder({ venue: "coinbase", thesis: THESI
   check(29, "an order the extraction reads as the other kind is REFUSED_SCOPE, never a PASS, and is told it is not covered", scope.structuredContent.status === "OK" && scope.structuredContent.verdict === "REFUSED_SCOPE" && /not covered/.test(scope.structuredContent.next) && !/receipt/.test(scope.structuredContent.next))
 }
 
+// 4b. an edit of the attached stop and target is checked like an order: after it the open order is not the one that was checked
+{
+  const pos = { instrument: "BIP-20DEC30-CDE", side: "long" }
+  const id = "0f6b1c1e"
+  const moved = { order_id: id, attached_stop_loss_price: "40000", attached_take_profit_price: "51460" }
+  const removed = { order_id: id, cancel_attached_order: true }
+  const dropped = { order_id: id, attached_take_profit_price: "52000" }
+  const db = fakeD1()
+  const m = (await call({ tool: E, order: moved, ...pos }, { TELEMETRY: db }, stubModel(PERP_X))).structuredContent
+  check("29a", "an edit that moves the attached stop is checked, not waved through, and bound to the edit's own arguments", m.status === "OK" && ["PASS", "WAIT", "FAIL"].includes(m.verdict) && m.order_binding.sha256 === orderBinding(E, moved).sha256 && row(db) === 1, JSON.stringify(m).slice(0, 300))
+  check("29b", "its memo carries the new stop and target as the edit gives them, and says nothing about exits being removed", m.intent.stop_loss === 40000 && m.intent.take_profit === 51460 && !("attached_exits" in m.intent) && m.intent.instrument === "BIP-20DEC30-CDE" && m.intent.side === "LONG" && m.order_facts.stop_attached === true && m.order_facts.note === undefined)
+  // What the extraction reads when the memo holds no stop, no falsifier and no size.
+  const NO_STOP = { ...PERP_X, stop_loss: F("unknown"), take_profit: F("unknown"), invalidation_condition: F("unknown"), position_size: F("unknown") }
+  const r = (await call({ tool: E, order: removed, ...pos }, { TELEMETRY: fakeD1() }, stubModel(NO_STOP))).structuredContent
+  check("29c", "an edit that removes the attached exits says so on a memo line of its own, written from the edit", r.status === "OK" && r.intent.attached_exits === "removed by this edit" && !("stop_loss" in r.intent) && !("take_profit" in r.intent) && /^attached_exits: removed by this edit$/m.test(renderIntentText(r.intent)), JSON.stringify(r.intent).slice(0, 300))
+  check("29d", "with no stop and no falsifier read, removing the stop is not a PASS", r.verdict === "WAIT", r.verdict)
+  check("29e", "order_facts names the removal", r.order_facts.stop_attached === false && r.order_facts.target_attached === false && /removes the order's attached stop and target/.test(r.order_facts.note))
+  const d = (await call({ tool: E, order: dropped, ...pos }, { TELEMETRY: fakeD1() }, stubModel(NO_STOP))).structuredContent
+  check("29f", "an edit that sends a target and no stop says so, and order_facts says what Coinbase's tool states about that", d.status === "OK" && d.intent.attached_exits === "this edit sends a target and no stop" && d.intent.take_profit === 52000 && !("stop_loss" in d.intent) && d.order_facts.stop_attached === false && d.order_facts.target_attached === true && /replaces both legs/.test(d.order_facts.note) && d.verdict === "WAIT", JSON.stringify(d.intent).slice(0, 300))
+  const noPos = await call({ tool: E, order: removed }, { TELEMETRY: db }, stubModel(PERP_X))
+  check("29g", "it needs the open order's instrument and side like any other edit, and spends nothing without them", noPos.structuredContent.status === "INVALID" && noPos.structuredContent.error === "edit_needs_position" && row(db) === 1)
+  const sizeOnly = orderFacts(E, { order_id: id, base_size: "2" })
+  check("29h", "an edit that sends no attached price says the open order's stop is not something this check can see", sizeOnly.stop_attached === false && /not something this check can see/.test(sizeOnly.note))
+}
+
 // 5. exits spend nothing
 {
   const exits = [
     [C, { product_id: "BTC-USDC", side: "SELL", type: "market", base_size: "0.001" }],
     [C, { product_id: "BIP-20DEC30-CDE", product_type: "FUTURE", side: "SELL", type: "market", base_size: "1", reduce_only: true }],
-    [E, { order_id: "0f6b1c1e", attached_stop_loss_price: "47000", attached_take_profit_price: "52000" }],
+    [E, { order_id: "0f6b1c1e", cancel_attached_order: false }],
+    [E, { order_id: "0f6b1c1e" }],
     [T, { orderType: "market", side: "sell", symbol: "KXBTCY-27JAN0100-B47500", outcome: "yes", orderQty: "3", clientOrderId: "t-2" }],
   ]
   const db = fakeD1(), model = stubModel(PERP_X)
   const rs = []
   for (const [tool, order] of exits) rs.push(await call({ tool, order }, { TELEMETRY: db }, model))
-  check(30, "an exit is NOT_GATED: a normal result, bound, with no verdict", rs.every((r, i) => r.isError === undefined && r.structuredContent.status === "NOT_GATED" && r.structuredContent.free === true && r.structuredContent.verdict === undefined && r.structuredContent.order_binding.sha256 === orderBinding(exits[i][0], exits[i][1]).sha256))
+  check(30, "an exit, and an edit that sets nothing, is NOT_GATED: a normal result, bound, with no verdict", rs.every((r, i) => r.isError === undefined && r.structuredContent.status === "NOT_GATED" && r.structuredContent.free === true && r.structuredContent.verdict === undefined && r.structuredContent.order_binding.sha256 === orderBinding(exits[i][0], exits[i][1]).sha256))
   check(31, "and it spends no check and runs no extraction", row(db) === 0 && (db._day.get(day) ?? 0) === 0 && model.calls() === 0)
   const noStore = await call({ tool: C, order: exits[0][1] }, {}, model)
   check(32, "an exit is answered even with no quota store: nothing was going to be spent", noStore.structuredContent.status === "NOT_GATED")
@@ -256,6 +284,14 @@ const call = (o, env, model) => runCheckOrder({ venue: "coinbase", thesis: THESI
     ["missing_order_id", { tool: E, order: { limit_price: "1" }, instrument: "BTC-USDC", side: "long" }],
     ["bad_edit_value", { tool: E, order: { order_id: "x", limit_price: "0" }, instrument: "BTC-USDC", side: "long" }],
     ["bad_edit_value", { tool: E, order: { order_id: "x", base_size: "abc" }, instrument: "BTC-USDC", side: "long" }],
+    ["bad_edit_value", { tool: E, order: { order_id: "x", attached_stop_loss_price: "0" }, instrument: "BTC-USDC", side: "long" }],
+    ["bad_edit_value", { tool: E, order: { order_id: "x", attached_take_profit_price: SECRET }, instrument: "BTC-USDC", side: "long" }],
+    ["bad_edit_value", { tool: E, order: { order_id: "x", cancel_attached_order: "true" }, instrument: "BTC-USDC", side: "long" }],
+    ["bad_edit_value", { tool: E, order: { order_id: "x", cancel_attached_order: 1 }, instrument: "BTC-USDC", side: "long" }],
+    ["bad_edit_value", { tool: E, order: { order_id: "x", cancel_attached_order: true, attached_stop_loss_price: "47000" }, instrument: "BTC-USDC", side: "long" }],
+    ["bad_edit_value", { tool: E, order: { order_id: "x", cancel_attached_order: true, attached_take_profit_price: "52000" }, instrument: "BTC-USDC", side: "long" }],
+    ["edit_needs_position", { tool: E, order: { order_id: "x", cancel_attached_order: true } }],
+    ["edit_needs_position", { tool: E, order: { order_id: "x", attached_stop_loss_price: "47000" }, instrument: "BTC-USDC" }],
     ["edit_needs_position", { tool: E, order: { order_id: "x", limit_price: "1" }, instrument: "BTC-USDC" }],
     ["edit_needs_position", { tool: E, order: { order_id: "x", limit_price: "1" }, side: "long" }],
     ["edit_needs_position", { tool: E, order: { order_id: "x", limit_price: "1" }, instrument: "BTC-USDC", side: "LONG" }],
@@ -287,7 +323,9 @@ const call = (o, env, model) => runCheckOrder({ venue: "coinbase", thesis: THESI
   check(34, "none of them spends a check or runs an extraction", row(db) === 0 && (db._day.get(day) ?? 0) === 0 && model.calls() === 0)
   check(35, "none of them repeats the caller's text", leaked === false)
   check(36, "every fault has a fixed ASCII sentence", Object.values(ORDER_FAULTS).every((t) => /^[\x20-\x7e]+$/.test(t)))
-  check(37, "validateOrder passes the orders the tool maps", validateOrder(C, FUT) === null && validateOrder(C, SPOT) === null && validateOrder(T, EVENT) === null && validateOrder(E, { order_id: "x", limit_price: "1" }) === null && validateOrder(E, { order_id: "x" }) === null)
+  check(37, "validateOrder passes the orders the tool maps", validateOrder(C, FUT) === null && validateOrder(C, SPOT) === null && validateOrder(T, EVENT) === null && validateOrder(E, { order_id: "x", limit_price: "1" }) === null && validateOrder(E, { order_id: "x" }) === null
+    && validateOrder(E, { order_id: "x", attached_stop_loss_price: "47000", attached_take_profit_price: 52000 }) === null && validateOrder(E, { order_id: "x", cancel_attached_order: true }) === null
+    && validateOrder(E, { order_id: "x", cancel_attached_order: false, attached_stop_loss_price: "47000" }) === null)
 }
 
 // 7. size: the longest texts the tool takes fit one check; an order that does not is sent back before any is spent
@@ -367,6 +405,30 @@ const call = (o, env, model) => runCheckOrder({ venue: "coinbase", thesis: THESI
     ]
     const dirs = answers.map((a) => { const dir = tmp(); after(dir, args, a); return dir })
     check(52, "a used-up limit, no quota store, an outage, a malformed order and a scope refusal: none unlocks the order", answers.map((a) => a.structuredContent.status).join() === "LIMIT_REACHED,UNAVAILABLE,UNAVAILABLE,INVALID,OK" && dirs.every((dir) => before(dir, C, FUT)?.permissionDecision === "deny") && dirs.slice(0, 4).every((dir) => readdirSync(dir).filter((n) => n.startsWith("audit-")).length === 0))
+  }
+  {
+    // The order passed with its stop. Removing or moving that stop afterwards is an edit the hook holds, and only a
+    // PASS for exactly that edit lets it through.
+    const dir = tmp()
+    after(dir, args, r)
+    const placed = before(dir, C, FUT)
+    const id = "0f6b1c1e"
+    const remove = { order_id: id, cancel_attached_order: true }
+    const move = { order_id: id, attached_stop_loss_price: "40000", attached_take_profit_price: "51460" }
+    const held = [remove, move, { order_id: id, attached_take_profit_price: "52000" }].map((e) => before(dir, E, e))
+    const editArgs = { venue: "coinbase", tool: E, order: move, instrument: "BIP-20DEC30-CDE", side: "long", thesis: THESIS, invalidation: WRONG }
+    const pass = await runCheckOrder(editArgs, { TELEMETRY: fakeD1() }, stubModel(PERP_X))
+    after(dir, editArgs, pass)
+    const NO_STOP = { ...PERP_X, stop_loss: F("unknown"), take_profit: F("unknown"), invalidation_condition: F("unknown"), position_size: F("unknown") }
+    const removeArgs = { venue: "coinbase", tool: E, order: remove, instrument: "BIP-20DEC30-CDE", side: "long", thesis: THESIS }
+    const wait = await runCheckOrder(removeArgs, { TELEMETRY: fakeD1() }, stubModel(NO_STOP))
+    after(dir, removeArgs, wait)
+    const stillHeld = before(dir, E, remove)
+    check("53a", "after the PASS is spent on the order, an edit that removes or moves its stop is held; a PASS for that exact edit lets it through once; a WAIT on the removal lets nothing through",
+      placed === null && held.every((d) => d?.permissionDecision === "deny") && pass.structuredContent.verdict === "PASS" && before(dir, E, move) === null && before(dir, E, move)?.permissionDecision === "deny"
+      && wait.structuredContent.verdict === "WAIT" && stillHeld?.permissionDecision === "deny" && /returned WAIT/.test(stillHeld.permissionDecisionReason)
+      && before(dir, E, { order_id: id }) === null,
+      `${JSON.stringify(held.map((d) => d?.permissionDecision))} ${pass.structuredContent.verdict} ${wait.structuredContent.verdict} ${JSON.stringify(stillHeld)}`.slice(0, 400))
   }
   {
     const ev = { venue: "coinbase", tool: T, order: EVENT, thesis: THESIS, probability_basis: "30 percent from realized volatility; quote 22 cents.", invalidation: "Wrong if it closes outside the band." }

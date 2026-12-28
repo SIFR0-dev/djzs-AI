@@ -7,11 +7,13 @@
  * a record whose server hash differs from its own).
  *
  * Pins:
- *   - every vector's canonical text, hash and held-or-not answer;
+ *   - every vector's canonical text, hash and held-or-not answer (the answers are written by hand in
+ *     harness/order-binding-vectors.ts, and the file on disk is exactly what those cases produce);
  *   - every `equal` group is one order, every `different` pair is two, every `refused` order is refused by name;
  *   - the hash is sha256 over the UTF-8 bytes of the canonical text, checked against node:crypto;
  *   - values JSON cannot carry (NaN, Infinity, a Date, a function, a class instance) are refused, never hashed;
  *   - the input object is not changed;
+ *   - an edit that sets a size, a price or an attached stop or target is held, whichever way it moves;
  *   - the gate hook's own implementation gives the same text, hash and held-or-not answer on 4,000 generated orders.
  *
  * Run: npx tsx test/order-binding.test.mjs
@@ -21,8 +23,9 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import {
   canonicalDecimal, canonicalOrder, numberToDecimalText, orderBinding, orderIsGated, orderIsSpotLike, OrderBindingError,
-  ORDER_BINDING_SCHEME, ORDER_DECIMAL_KEYS, ORDER_IGNORED_KEYS, ORDER_TOOLS, ORDER_VENUES,
+  ORDER_BINDING_SCHEME, ORDER_DECIMAL_KEYS, ORDER_EDIT_TERM_KEYS, ORDER_IGNORED_KEYS, ORDER_TOOLS, ORDER_VENUES,
 } from "../src/order-binding.ts"
+import { buildVectors, VECTORS_PATH } from "../harness/order-binding-vectors.ts"
 import * as hook from "../../skills/djzs-audit-gate/hooks/djzs-gate-hook.mjs"
 
 let pass = 0
@@ -37,7 +40,10 @@ const nodeSha = (s) => "0x" + createHash("sha256").update(s, "utf8").digest("hex
 const fault = (fn) => { try { fn(); return null } catch (e) { return e instanceof OrderBindingError ? e.fault : `threw ${e?.name}` } }
 
 check(1, "the vectors are for this scheme", V.scheme === ORDER_BINDING_SCHEME && ORDER_BINDING_SCHEME === "DJZS-OB-v1")
-check(2, "there are vectors to hold to", V.vectors.length >= 25 && V.equal.length >= 5 && V.different.length >= 15 && V.refused.length >= 4)
+check(2, "there are vectors to hold to, on both sides of the held-or-not line for every tool",
+  V.vectors.length >= 30 && V.equal.length >= 5 && V.different.length >= 15 && V.refused.length >= 4
+  && ORDER_TOOLS.every((t) => V.vectors.some((v) => v.tool === t && v.gated === true) && V.vectors.some((v) => v.tool === t && v.gated === false)))
+check("2a", "the vectors file on disk is exactly what the hand-written cases produce", readFileSync(VECTORS_PATH, "utf8") === buildVectors())
 
 {
   const bad = []
@@ -97,6 +103,24 @@ check(18, "spot-like: SPOT and EQUITY by declaration, a two-part pair by its id,
 check(19, "one venue, three tools", ORDER_VENUES.join() === "coinbase" && ORDER_TOOLS.join() === "coinbase_orders_create,coinbase_orders_edit,coinbase_trading_orders_create")
 check(20, "canonicalOrder is the text orderBinding hashes", (() => { const b = orderBinding("coinbase_orders_edit", { order_id: "x", limit_price: "1.50" }); return b.canonical === canonicalOrder("coinbase_orders_edit", { limit_price: 1.5, order_id: "x" }) && b.canonical === '{"order":{"limit_price":"1.5","order_id":"x"},"scheme":"DJZS-OB-v1","tool":"coinbase_orders_edit","venue":"coinbase"}' })())
 
+// An edit carries only what it changes. The open order is not in the arguments, so the gate cannot tell a stop moved
+// closer from one moved away, or a size cut from a size raised: every edit that sets a term is held.
+{
+  const E = "coinbase_orders_edit", id = { order_id: "x" }
+  const held = [
+    { ...id, base_size: "1" }, { ...id, limit_price: "1" }, { ...id, attached_stop_loss_price: "1" }, { ...id, attached_take_profit_price: "1" },
+    { ...id, attached_stop_loss_price: "47000", attached_take_profit_price: "52000" },
+    { ...id, cancel_attached_order: true }, { ...id, cancel_attached_order: "false" }, { ...id, cancel_attached_order: 0 }, { ...id, cancel_attached_order: "" },
+    { ...id, limit_price: "" }, { ...id, base_size: 0 }, { ...id, attached_stop_loss_price: false },
+    { ...id, cancel_attached_order: false, attached_stop_loss_price: "1" },
+  ]
+  const free = [id, { ...id, cancel_attached_order: false }, { ...id, cancel_attached_order: null }, { ...id, limit_price: null, base_size: undefined }, { ...id, product_type: "FUTURE", isolated: true, global_portfolio_id: "p" }, {}]
+  check("20a", "an edit that sets a size, a price or an attached stop or target is held; so is one that says anything but false about removing the exits",
+    held.every((o) => orderIsGated(E, o) === true), held.filter((o) => !orderIsGated(E, o)).map((o) => JSON.stringify(o)).join(" | "))
+  check("20b", "an edit that sets none of them changes nothing and is not held", free.every((o) => orderIsGated(E, o) === false), free.filter((o) => orderIsGated(E, o)).map((o) => JSON.stringify(o)).join(" | "))
+  check("20c", "the edit terms are the four the venue's edit tool takes", ORDER_EDIT_TERM_KEYS.join() === "base_size,limit_price,attached_stop_loss_price,attached_take_profit_price" && ORDER_EDIT_TERM_KEYS.every((k) => ORDER_DECIMAL_KEYS.includes(k)))
+}
+
 // The second implementation, side by side. The vectors are worked cases; this is the space between them.
 {
   let seed = 0x0b1d1e55
@@ -122,7 +146,7 @@ check(20, "canonicalOrder is the text orderBinding hashes", (() => { const b = o
   const shaped = (tool) => tool === "coinbase_orders_create"
     ? { product_id: pick(["BTC-USDC", "btc-usd", "ETH-BTC", "AAPL-USD", "BIP-20DEC30-CDE", "BTC-PERP-INTX", "BTC-PERP", "BTCUSD", "BTC-DAI", ""]), side: pick(["BUY", "SELL", "buy", "sell", "Sell"]), type: pick(["market", "limit"]), [pick(["quote_size", "base_size"])]: decimalText(), ...maybe("product_type", () => pick(["SPOT", "EQUITY", "FUTURE", "GLOBAL_PERP", "spot", null])), ...maybe("reduce_only", () => pick([true, false, "true", 1, null])), ...maybe("client_order_id", () => digits(6)) }
     : tool === "coinbase_orders_edit"
-      ? { order_id: digits(8), ...maybe("base_size", () => pick([decimalText(), null, 0, ""])), ...maybe("limit_price", () => pick([decimalText(), null, number()])), ...maybe("attached_stop_loss_price", decimalText), ...maybe("cancel_attached_order", () => rnd() < 0.5) }
+      ? { order_id: digits(8), ...maybe("base_size", () => pick([decimalText(), null, 0, ""])), ...maybe("limit_price", () => pick([decimalText(), null, number()])), ...maybe("attached_stop_loss_price", () => pick([decimalText(), null, "", false])), ...maybe("attached_take_profit_price", () => pick([decimalText(), null, 0])), ...maybe("cancel_attached_order", () => pick([true, false, "true", "false", 0, 1, "", null])) }
       : { orderType: "market", side: pick(["buy", "sell", "BUY", "SELL", "", null]), symbol: "KXBTCY-27JAN0100-B47500", outcome: pick(["yes", "no"]), [pick(["orderQty", "orderQuoteQty"])]: decimalText(), ...maybe("clientOrderId", () => digits(6)) }
   const N = 4000
   const bad = []
@@ -135,7 +159,7 @@ check(20, "canonicalOrder is the text orderBinding hashes", (() => { const b = o
     if (a.canonical !== b.canonical || a.sha256 !== b.sha256 || orderIsGated(tool, order) !== hook.orderIsGated(tool, order)) bad.push(JSON.stringify({ tool, order }))
   }
   check(21, `the gate hook's implementation agrees on ${N} generated orders: canonical text, hash, held or not`, bad.length === 0, bad.join(" | ").slice(0, 600))
-  check(22, "the hook names the same scheme, tools, ignored keys and decimal fields", hook.ORDER_BINDING_SCHEME === ORDER_BINDING_SCHEME && hook.ORDER_TOOLS.join() === ORDER_TOOLS.join() && hook.ORDER_IGNORED_KEYS.join() === ORDER_IGNORED_KEYS.join() && hook.ORDER_DECIMAL_KEYS.join() === ORDER_DECIMAL_KEYS.join())
+  check(22, "the hook names the same scheme, tools, ignored keys, decimal fields and edit terms", hook.ORDER_BINDING_SCHEME === ORDER_BINDING_SCHEME && hook.ORDER_TOOLS.join() === ORDER_TOOLS.join() && hook.ORDER_IGNORED_KEYS.join() === ORDER_IGNORED_KEYS.join() && hook.ORDER_DECIMAL_KEYS.join() === ORDER_DECIMAL_KEYS.join() && hook.ORDER_EDIT_TERM_KEYS.join() === ORDER_EDIT_TERM_KEYS.join())
 }
 
 console.log(`\n${pass} passed, ${failures.length} failed`)

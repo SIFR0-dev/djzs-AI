@@ -190,6 +190,38 @@ test("every order the vectors call held is denied with no audit", () => {
   const dir = fresh();
   for (const v of V.vectors.filter((x) => x.gated)) assert.equal(place(dir, v.tool, v.order).permissionDecision, "deny", v.name);
 });
+test("an audited order cannot be loosened afterwards: moving or removing its attached stop is an edit that needs its own audit", () => {
+  const dir = fresh();
+  audit(dir, C, FUT);
+  assert.equal(place(dir, C, FUT), null); // the audited order, with its stop, is placed
+  const id = "0f6b1c1e";
+  const loosened = [
+    { order_id: id, cancel_attached_order: true },                                                    // the stop removed
+    { order_id: id, attached_take_profit_price: FUT.attached_take_profit_price },                       // a target sent and no stop
+    { order_id: id, attached_stop_loss_price: "1", attached_take_profit_price: FUT.attached_take_profit_price }, // the stop moved out of reach
+    { order_id: id, attached_stop_loss_price: "47500", attached_take_profit_price: FUT.attached_take_profit_price }, // the stop moved closer: the hook cannot tell which way
+    { order_id: id, base_size: "5" },                                                                 // the size raised
+  ];
+  for (const e of loosened) {
+    const d = place(dir, E, e);
+    assert.equal(d.permissionDecision, "deny", JSON.stringify(e));
+    assert.match(reason(d), /instrument and side/);
+    assert.match(reason(d), /cancel the order or close the position/);
+  }
+  // each needs an audit of exactly that edit, and one audit covers one edit
+  audit(dir, E, loosened[0]);
+  assert.equal(place(dir, E, loosened[1]).permissionDecision, "deny");
+  assert.equal(place(dir, E, loosened[0]), null);
+  assert.match(reason(place(dir, E, loosened[0])), /already used/);
+  // an audit of the removal that came back WAIT unlocks nothing
+  audit(dir, E, { order_id: "another", cancel_attached_order: true }, { verdict: "WAIT" });
+  assert.match(reason(place(dir, E, { order_id: "another", cancel_attached_order: true })), /returned WAIT/);
+  // an edit that sets nothing, a cancel and a close are never held
+  assert.equal(place(dir, E, { order_id: id, cancel_attached_order: false }), null);
+  assert.equal(place(dir, E, { order_id: id }), null);
+  assert.equal(run(dir, { hook_event_name: "PreToolUse", tool_name: CB + "coinbase_orders_cancel", tool_input: { order_ids: [id] } }), null);
+  assert.equal(run(dir, { hook_event_name: "PreToolUse", tool_name: CB + "coinbase_orders_close_position", tool_input: { product_id: FUT.product_id } }), null);
+});
 test("an edit of the price or size needs its own audit; an event contract buy needs one on that contract, outcome and spend", () => {
   const dir = fresh();
   const edit = { order_id: "0f6b1c1e", limit_price: "64000" };

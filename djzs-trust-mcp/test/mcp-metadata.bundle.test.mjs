@@ -218,6 +218,10 @@ try {
   const exit = OB.vectors.find((v) => v.name === "spot sell is an exit")
   const ng = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: exit.tool, order: exit.order, thesis: WHY } })
   check("check_order: an exit is NOT_GATED, a normal result that satisfies the output schema, with no verdict", ok(ng) && ng.body.result.structuredContent.status === "NOT_GATED" && ng.body.result.structuredContent.verdict === undefined && ng.body.result.structuredContent.order_binding?.sha256 === exit.sha256, ng.text.slice(0, 300))
+  const rm = OB.vectors.find((v) => v.name === "edit that removes the attached exits is held")
+  const ed = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: rm.tool, order: rm.order, instrument: "BIP-20DEC30-CDE", side: "long", thesis: WHY } })
+  const esc = ed.body.result?.structuredContent ?? {}
+  check("check_order: an edit that removes an open order's attached stop is checked, not waved through, and its memo says what the edit does", ok(ed) && esc.status === "OK" && typeof esc.verdict === "string" && esc.order_binding?.sha256 === rm.sha256 && esc.intent?.attached_exits === "removed by this edit" && esc.order_facts?.stop_attached === false, ed.text.slice(0, 400))
   const inv = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: "coinbase_orders_create", order: { product_id: "BTC-USDC", side: "buy", type: "market", quote_size: "100" }, thesis: WHY } })
   check("check_order: a malformed order is a tool error with a fixed code, never a verdict", inv.body.result?.isError === true && inv.body.result.structuredContent?.status === "INVALID" && inv.body.result.structuredContent?.error === "bad_side", inv.text.slice(0, 300))
   const badTool = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: "coinbase_orders_cancel", order: {}, thesis: WHY } })
