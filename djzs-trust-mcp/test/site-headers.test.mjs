@@ -22,7 +22,9 @@ const SITE = new URL("../../site/", import.meta.url)
 const read = (f) => readFileSync(new URL(f, SITE), "utf8")
 
 // ── what each outside host in a page's scripts is for. A new host goes in one of these, and the first two also need the policy.
-const LOADS_CODE = ["https://esm.sh"]
+// The pages load code from no other host. Think hard before adding one: the home page asks a wallet to sign. Bundle it instead,
+// the way scripts/site-viem.mjs does.
+const LOADS_CODE = []
 const IS_CALLED = [
   "https://mcp.djzs.ai", "https://scan.djzs.ai",
   "https://base.llamarpc.com", "https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://1rpc.io",
