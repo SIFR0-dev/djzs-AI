@@ -46,9 +46,10 @@ order: exits and cancels always go through.
   `attached_take_profit_price` the target. Coinbase has no field for the reason
   or for what would prove it wrong: take both from the user, as stated.
 - **Write the order into the memo as it will be placed.** The product id, the
-  side and the size must appear in the memo exactly as they go to Coinbase
-  (`BTC-USD`, buy, 100). For an edit, name the order id. For an event contract,
-  name the ticker, the outcome and the spend. The enforcing hook matches on these.
+  side and the size must appear in the memo exactly as they go to Coinbase,
+  with the size labelled (`BTC-USD`, buy, `Size: 100`). For an edit, name the order id. For an event contract,
+  name the ticker, the outcome and the spend (`Spend: 25`). The enforcing hook
+  matches on these; a bare number is never read as the size.
 - **Hand-off on EXECUTE.** `coinbase_orders_preview`, show the preview, get the
   user's yes, then `coinbase_orders_create`. Never skip the preview or the yes.
   Coinbase's spend limits and automatic stop still apply and are not this

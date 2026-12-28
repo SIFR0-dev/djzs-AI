@@ -61,8 +61,21 @@ test("a PASS for another product, side or size does not cover the order", () => 
   const s = fresh();
   audit(s);
   assert.match(order(s, "orders_create", { ...BUY, product_id: "ETH-USD" }).permissionDecisionReason, /names the product ETH-USD/);
-  assert.match(order(s, "orders_create", { ...BUY, quote_size: "5000" }).permissionDecisionReason, /states the size 5000/);
+  assert.match(order(s, "orders_create", { ...BUY, quote_size: "5000" }).permissionDecisionReason, /labels the size as "Size: 5000"/);
   assert.match(order(s, "orders_create", { product_id: "BTC-USD", side: "SELL", type: "market", base_size: "1", product_type: "FUTURE" }).permissionDecisionReason, /states the side SELL/);
+});
+test("a bare number in the memo is not the size", () => {
+  const s = fresh();
+  const memo = "Venue: Coinbase spot. Instrument: BTC-USD. Side: buy. Entry: market. Size: 1 USD. Stop: 47,500. Target: 53,000. Reason: closed back above its 20-day average. Wrong if it closes below 47,500.";
+  const noField = (state) => run(state, { hook_event_name: "PostToolUse", tool_name: DJZS + "check_thesis", tool_input: { kind: "perp", thesis: memo }, tool_response: { verdict: "PASS", kind: "perp", flags_detail: [] } });
+  noField(s);
+  for (const q of ["20", "47500", "53000"]) assert.equal(order(s, "orders_create", { ...BUY, quote_size: q }).permissionDecision, "deny");
+  assert.equal(order(s, "orders_create", { ...BUY, quote_size: "1.00" }), null);
+});
+test("a memo with no labelled size and no size from the verdict is denied", () => {
+  const s = fresh();
+  run(s, { hook_event_name: "PostToolUse", tool_name: DJZS + "check_thesis", tool_input: { kind: "perp", thesis: "BTC-USD buy 100 because it reclaimed its average. Wrong below 47,500." }, tool_response: { verdict: "PASS", kind: "perp", flags_detail: [] } });
+  assert.equal(order(s, "orders_create", BUY).permissionDecision, "deny");
 });
 test("a stale PASS does not cover the order", () => {
   const s = fresh();

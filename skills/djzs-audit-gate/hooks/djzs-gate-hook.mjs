@@ -57,10 +57,16 @@ function hasCritical(v) {
   return detail.some((f) => String(f && (f.severity || f.level) || "").toUpperCase() === "CRITICAL");
 }
 
-function numbersIn(text) {
-  return (String(text).match(/\d[\d,]*(?:\.\d+)?/g) || [])
-    .map((s) => Number(s.replace(/,/g, "")))
+// Only a number the memo labels as the size counts. A bare number does not: "20-day average",
+// a stop at 47,500 or a target at 53,000 must never stand in for the order's size.
+const SIZE_LABEL = /\b(?:size|spend|notional|amount|quantity|qty|contracts)\b\s*(?:is|of|[:=])?\s*\$?\s*(\d[\d,]*(?:\.\d+)?)/gi;
+function labelledSizes(text) {
+  return [...String(text).matchAll(SIZE_LABEL)]
+    .map((m) => Number(m[1].replace(/,/g, "")))
     .filter((n) => Number.isFinite(n));
+}
+function sizeMatches(r, size) {
+  return Number.isFinite(size) && (r.size === size || labelledSizes(r.memo).includes(size));
 }
 
 function record(input) {
@@ -115,7 +121,7 @@ function requirements(kind, a) {
       tests: [
         ["names the product " + pid, (r) => pid !== "" && r.memo.toUpperCase().includes(pid.toUpperCase())],
         ["states the side " + side, (r) => (side === "BUY" ? /\b(buy|long)\b/i : /\b(sell|short)\b/i).test(r.memo)],
-        ["states the size " + (a.quote_size ?? a.base_size), (r) => Number.isFinite(size) && (r.size === size || numbersIn(r.memo).includes(size))],
+        ["labels the size as \"Size: " + (a.quote_size ?? a.base_size) + "\"", (r) => sizeMatches(r, size)],
       ],
     };
   }
@@ -137,7 +143,7 @@ function requirements(kind, a) {
     tests: [
       ["names the contract " + symbol, (r) => symbol !== "" && r.memo.toUpperCase().includes(symbol.toUpperCase())],
       ["states the outcome " + outcome, (r) => new RegExp(`\\b${outcome}\\b`, "i").test(r.memo)],
-      ["states the spend " + a.orderQuoteQty, (r) => Number.isFinite(spend) && (r.size === spend || numbersIn(r.memo).includes(spend))],
+      ["labels the spend as \"Spend: " + a.orderQuoteQty + "\"", (r) => sizeMatches(r, spend)],
     ],
   };
 }
