@@ -345,6 +345,17 @@ function agentCard(): unknown {
           'POST {"intent":{"instrument":"BTC-PERP","side":"LONG","leverage":5,"entry":78900,"stop_loss":76200,"take_profit":83000,"size_usd":3000,"venue":"Binance","thesis":"Funding reset to 2% after the weekend flush; 80K held on the daily close; ETF inflows resumed. Invalidation: daily close below 76,200. Oracle: Binance mark price."}}',
         ],
       },
+      // Free, and listed last for now: move it up beside the other free tools once the card names them.
+      {
+        id: "check_order",
+        name: "Check one Coinbase order for free",
+        description:
+          `Free pre-trade check of one Coinbase order, sent exactly as it will be placed: the same rules and engine as the paid audits, with no wallet, no payment and no receipt. Returns PASS/WAIT/FAIL with the reasons and order_binding, a sha256 of the order's arguments, so a gate in front of the venue can match the order placed to the order checked. Exits are never gated. DJZS places, routes and holds nothing. MCP tool at ${HOST}/mcp, on the same shared daily pool as check_thesis.`,
+        tags: ["audit", "free", "perpetuals", "spot", "prediction-markets", "trading"],
+        examples: [
+          'check_order {"venue":"coinbase","tool":"coinbase_orders_create","order":{"product_id":"BTC-USDC","side":"BUY","type":"limit","quote_size":"100","limit_price":"48640","attached_stop_loss_price":"47090"},"thesis":"<why the price should go that way, in the user\'s own words>","invalidation":"<what would prove it wrong>"}',
+        ],
+      },
     ],
     payments: {
       protocol: "x402",
