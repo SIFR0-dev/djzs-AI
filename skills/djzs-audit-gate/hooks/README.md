@@ -77,7 +77,8 @@ enforce it for Coinbase MCP orders: **no fresh PASS matching the order, no order
   servers and no agent can edit them.
 - Matching is on the memo text. The product id and side must appear in the
   audited memo as they go to Coinbase, and the size must be labelled
-  (`Size: 100`, `Spend: 25`). A bare number is never read as the size.
+  (`Size: 100`, `Spend: 25`). A bare number is never read as the size, and a memo that labels
+  two different sizes covers neither: audit each order on its own.
 - A PASS says the reasoning is complete and bounded. It does not say the trade
   will make money, and it does not check that a stated source is true.
 - Claude Code only. The Claude apps, ChatGPT and other clients have no hook

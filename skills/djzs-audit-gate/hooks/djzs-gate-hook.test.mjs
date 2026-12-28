@@ -77,6 +77,17 @@ test("a memo with no labelled size and no size from the verdict is denied", () =
   run(s, { hook_event_name: "PostToolUse", tool_name: DJZS + "check_thesis", tool_input: { kind: "perp", thesis: "BTC-USD buy 100 because it reclaimed its average. Wrong below 47,500." }, tool_response: { verdict: "PASS", kind: "perp", flags_detail: [] } });
   assert.equal(order(s, "orders_create", BUY).permissionDecision, "deny");
 });
+test("a memo that labels two different sizes covers neither", () => {
+  const s = fresh();
+  audit(s, { memo: "Venue: Coinbase spot. Instrument: BTC-USD. Side: buy. Size: 1 USD. Position size: 20 after adds. Stop: 47,500. Reason: reclaimed its average. Wrong below 47,500." });
+  assert.match(order(s, "orders_create", { ...BUY, quote_size: "20" }).permissionDecisionReason, /labels no other size/);
+  assert.equal(order(s, "orders_create", { ...BUY, quote_size: "1" }).permissionDecision, "deny");
+});
+test("the same size labelled twice is still one size", () => {
+  const s = fresh();
+  audit(s, { memo: "BTC-USD, buy. Size: 100 USD. Stop 47,500. Reason: reclaimed its average. Notional: 100. Wrong below 47,500." });
+  assert.equal(order(s, "orders_create", BUY), null);
+});
 test("a stale PASS does not cover the order", () => {
   const s = fresh();
   audit(s);

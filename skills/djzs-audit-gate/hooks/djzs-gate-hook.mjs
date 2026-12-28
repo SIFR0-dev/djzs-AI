@@ -65,8 +65,14 @@ function labelledSizes(text) {
     .map((m) => Number(m[1].replace(/,/g, "")))
     .filter((n) => Number.isFinite(n));
 }
+// One audit covers one size. A memo that labels two different sizes (an entry and a planned
+// add, say) covers neither: which one was audited is not ours to guess.
 function sizeMatches(r, size) {
-  return Number.isFinite(size) && (r.size === size || labelledSizes(r.memo).includes(size));
+  if (!Number.isFinite(size)) return false;
+  const labelled = [...new Set(labelledSizes(r.memo))];
+  if (labelled.length > 1) return false;
+  if (labelled.length === 1) return labelled[0] === size;
+  return r.size === size;
 }
 
 function record(input) {
@@ -121,7 +127,7 @@ function requirements(kind, a) {
       tests: [
         ["names the product " + pid, (r) => pid !== "" && r.memo.toUpperCase().includes(pid.toUpperCase())],
         ["states the side " + side, (r) => (side === "BUY" ? /\b(buy|long)\b/i : /\b(sell|short)\b/i).test(r.memo)],
-        ["labels the size as \"Size: " + (a.quote_size ?? a.base_size) + "\"", (r) => sizeMatches(r, size)],
+        ["labels the size as \"Size: " + (a.quote_size ?? a.base_size) + "\" and labels no other size", (r) => sizeMatches(r, size)],
       ],
     };
   }
@@ -143,7 +149,7 @@ function requirements(kind, a) {
     tests: [
       ["names the contract " + symbol, (r) => symbol !== "" && r.memo.toUpperCase().includes(symbol.toUpperCase())],
       ["states the outcome " + outcome, (r) => new RegExp(`\\b${outcome}\\b`, "i").test(r.memo)],
-      ["labels the spend as \"Spend: " + a.orderQuoteQty + "\"", (r) => sizeMatches(r, spend)],
+      ["labels the spend as \"Spend: " + a.orderQuoteQty + "\" and labels no other size", (r) => sizeMatches(r, spend)],
     ],
   };
 }
