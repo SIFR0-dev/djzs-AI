@@ -102,10 +102,11 @@
 
   <section>
     <h2>Privacy <span class="k">// 05</span></h2>
-    <p>No accounts, no logins, no cookies set by this site. To count your three free checks a day, the
+    <p>No accounts, no logins, and we set no cookies of our own. To count your three free checks a day, the
     home page keeps one random id in your browser's storage and sends it with each free check. It is
     not tied to your name or your IP address, and clearing site data removes it. Cloudflare serves the
-    site and provides basic aggregate analytics (the beacon script). Submitted intents are processed to produce the
+    site, provides basic aggregate analytics (the beacon script) and sets two cookies to tell people from bots:
+    <code>__cf_bm</code>, for 30 minutes, and <code>cf_clearance</code>, for up to a year. Submitted intents are processed to produce the
     audit, including LLM extraction, and survive only in the public certificate described above.
     Wallet addresses involved in payment or trust records are public on-chain data by nature.</p>
   </section>
