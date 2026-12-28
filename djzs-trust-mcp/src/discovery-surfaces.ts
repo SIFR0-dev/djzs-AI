@@ -320,7 +320,36 @@ function agentCard(): unknown {
     capabilities: { streaming: false, pushNotifications: false },
     defaultInputModes: ["application/json"],
     defaultOutputModes: ["application/json"],
+    // Every tool the MCP server lists has an entry here, the free ones first: until 2026-12-27 the card named only
+    // the two paid audits, so an agent that read it never learned it could try the check without paying.
+    // test/mcp-metadata.bundle.test.mjs compares these ids with a live tools/list. The free caps are the route's own.
     skills: [
+      {
+        id: "check_thesis",
+        name: "Check a trade thesis for free",
+        description:
+          `Free pre-trade check for a prediction-market bet or a perp or spot trade: the same rules and engine as the paid audits, with no wallet, no payment and no receipt. Returns PASS/WAIT/FAIL and the reasons. Two ways to call it: the MCP tool check_thesis at ${HOST}/mcp (one daily pool shared by all callers), or POST ${HOST}/try/verdict (${TRY_ANON_DAILY_LIMIT} a day per anon id, ${TRY_DAILY_LIMIT} per wallet that signs). Audit, not advice.`,
+        tags: ["audit", "free", "prediction-markets", "perpetuals", "spot", "trading"],
+        examples: [
+          'POST /try/verdict {"kind":"pm","anon":"<32 lowercase hex characters, kept by the caller>","intent":{"thesis":"<the venue and market, your side and price, where your odds come from and when you read them, and what would prove you wrong>"}}',
+        ],
+      },
+      {
+        id: "query_agent_trust",
+        name: "Look up an agent's audit record",
+        description:
+          `Free, read-only: an agent's DJZS audit history from the trust contract on Base. Returns PASS, FAIL and WAIT counts and the fail rate with a lower bound, or no rate when there are too few audits to judge. Evidence, not a decision. MCP tool at ${HOST}/mcp.`,
+        tags: ["free", "read-only", "trust", "agents"],
+        examples: ["Before paying or delegating to a wallet, look up its audit record by address."],
+      },
+      {
+        id: "query_pol_certificates",
+        name: "Look up ProofOfLogic certificates",
+        description:
+          `Free, read-only: the DJZS certificates stored on Irys, newest first. Lists only certificates a DJZS key signed. MCP tool at ${HOST}/mcp.`,
+        tags: ["free", "read-only", "certificates", "verification"],
+        examples: ["List the newest certificates for one agent or project, or only the FAIL verdicts."],
+      },
       {
         id: "verify_pm_trade",
         name: "Verify prediction-market trade intent",
