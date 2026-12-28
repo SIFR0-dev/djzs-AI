@@ -13,7 +13,7 @@
     "deploy": "wrangler deploy --tag \"$(git rev-parse --short=12 HEAD)\" --message \"$(git rev-parse HEAD)\""
   },
   "dependencies": {
-    "hono": "4.13.23"
+    "hono": "4.13.26"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "4.20260702.1",
