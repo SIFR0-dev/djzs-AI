@@ -149,6 +149,9 @@ jobs:
       - name: "Verify page, hardened: run() executed under a DOM shim; SAMPLE passes, a forged receipt never reads PASS, markup in any receipt field stays text"
         run: npx tsx test/verify-dom.test.mjs
         working-directory: djzs-trust-mcp
+      - name: "Site headers: every djzs.ai page gets one browser policy and cannot be framed; every outside host its scripts name is allowed or only linked (offline)"
+        run: npx tsx test/site-headers.test.mjs
+        working-directory: djzs-trust-mcp
 
   q3-integrity:
     runs-on: ubuntu-latest
