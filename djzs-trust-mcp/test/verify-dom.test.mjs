@@ -44,7 +44,7 @@
  *
  * Run from djzs-trust-mcp/:   npx tsx test/verify-dom.test.mjs
  */
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
@@ -66,8 +66,8 @@ const html = readFileSync("../site/verify.html", "utf8")
 check("verify.html carries the marker djzs-verify-hardening-1 exactly once", html.split("djzs-verify-hardening-1").length === 2)
 const script = /<script type="module">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? ""
 const VIEM = /from "\/(assets\/vendor\/viem-[0-9a-f.]+\.js)"/.exec(script)?.[1] ?? ""
-const patched = script.replace(`from "/${VIEM}"`, 'from "./viem.mjs"')
-check("the page's viem import is a file of this site, re-pointed at a copy of it (the only edit to the script besides the test-only export line)", VIEM !== "" && patched !== script && !/from "https?:/.test(patched))
+const patched = script.replace(`from "/${VIEM}"`, `from "${pathToFileURL(path.resolve("../site", VIEM)).href}"`)
+check("the page's viem import is a file of this site, re-pointed at that file on disk (the only edit to the script besides the test-only export line)", VIEM !== "" && patched !== script && !/from "https?:/.test(patched))
 const DJZS_IRYS_SIGNER = /const DJZS_IRYS_SIGNER="(0x[0-9a-f]{40})"/.exec(script)?.[1] ?? ""
 const DJZS_SCHEMA = /const DJZS_SCHEMA="(0x[0-9a-f]{64})"/.exec(script)?.[1] ?? ""
 check("the page's schema and Irys signer constants were found", !!DJZS_IRYS_SIGNER && !!DJZS_SCHEMA)
@@ -110,7 +110,6 @@ globalThis.fetch = async (url, init) => {
 }
 
 const dir = mkdtempSync(path.join(tmpdir(), "verify-dom-"))
-copyFileSync(path.join("../site", VIEM), path.join(dir, "viem.mjs"))
 writeFileSync(path.join(dir, "page.mjs"), patched + "\nexport { render, setV, esc, safeHref };\n")
 const page = await import(pathToFileURL(path.join(dir, "page.mjs")).href)
 rmSync(dir, { recursive: true, force: true })
