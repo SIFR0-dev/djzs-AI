@@ -3,6 +3,7 @@
  * real /mcp transport. Holds the directory-compatibility fixes of 2026-11-20:
  *   - initialize returns serverInfo.title / description / websiteUrl / icons (SVG + >=128px) and
  *     non-empty instructions, with name/version and the tools capability unchanged;
+ *   - the agent card names every one of those tools, free ones marked free (2026-12-27);
  *   - every tool declares boolean readOnlyHint / destructiveHint / idempotentHint / openWorldHint,
  *     a title, and an outputSchema;
  *   - every SUCCESSFUL call returns structuredContent that the SDK accepts against that schema
@@ -154,7 +155,7 @@ try {
   console.log("2. tools/list: annotations, titles, output schemas")
   const list = await rpc(h, "tools/list", {})
   const tools = list.body.result?.tools ?? []
-  check("five tools", tools.length === 5, tools.map((t) => t.name).join(","))
+  check("six tools", tools.length === 6 && tools.map((t) => t.name).sort().join(",") === "check_order,check_thesis,query_agent_trust,query_pol_certificates,verify_perp_trade,verify_pm_trade", tools.map((t) => t.name).join(","))
   for (const t of tools) {
     const a = t.annotations ?? {}
     check(`${t.name}: four boolean hints`, ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"].every((k) => typeof a[k] === "boolean"), JSON.stringify(a))
@@ -169,7 +170,29 @@ try {
   const by = Object.fromEntries(tools.map((t) => [t.name, t.annotations ?? {}]))
   check("query tools are read-only", by.query_pol_certificates?.readOnlyHint === true && by.query_agent_trust?.readOnlyHint === true)
   check("the free check is read-only, not idempotent, and its description is ASCII", by.check_thesis?.readOnlyHint === true && by.check_thesis?.idempotentHint === false && /^[\x20-\x7e]+$/.test(tools.find((t) => t.name === "check_thesis")?.description ?? "\u00e9"))
+  check("the order check is read-only, not idempotent, and its description is ASCII", by.check_order?.readOnlyHint === true && by.check_order?.idempotentHint === false && /^[\x20-\x7e]+$/.test(tools.find((t) => t.name === "check_order")?.description ?? "\u00e9"))
+  check("the order check takes the venue, the venue tool and the order, and needs a reason", (() => { const t = tools.find((x) => x.name === "check_order")?.inputSchema ?? {}; return ["venue", "tool", "order", "thesis"].every((k) => (t.required ?? []).includes(k)) && t.properties?.tool?.enum?.join(",") === "coinbase_orders_create,coinbase_orders_edit,coinbase_trading_orders_create" })())
   check("paid tools are not read-only and not idempotent", by.verify_pm_trade?.readOnlyHint === false && by.verify_perp_trade?.idempotentHint === false)
+
+  console.log("2b. the agent card names every tool the server lists, and says which are free")
+  const cardRes = await mf.dispatchFetch("https://mcp.djzs.ai/.well-known/agent-card.json")
+  const card = await cardRes.json()
+  const cardIds = (card.skills ?? []).map((s) => s.id)
+  const live = tools.map((t) => t.name)
+  const missing = live.filter((n) => !cardIds.includes(n)), extra = cardIds.filter((n) => !live.includes(n))
+  check("the card has one entry for every live tool, and none for a tool that is not there", missing.length === 0 && extra.length === 0 && new Set(cardIds).size === cardIds.length,
+    `${missing.length ? `not on the card: ${missing.join(", ")} (add an entry to agentCard() in src/discovery-surfaces.ts). ` : ""}${extra.length ? `on the card but not a tool: ${extra.join(", ")}. ` : ""}card: ${cardIds.join(",")}`)
+  // Free on the card must mean free on the server: the paid tools are the two that answer an unpaid call with a payment demand (section 3).
+  const PAID = ["verify_pm_trade", "verify_perp_trade"]
+  for (const s of card.skills ?? []) {
+    const saysFree = (s.tags ?? []).includes("free") && /^Free/.test(s.description ?? "")
+    check(`${s.id}: the card ${PAID.includes(s.id) ? "does not call a paid audit free" : "says it is free"}`, PAID.includes(s.id) ? !(s.tags ?? []).includes("free") && s.tags.includes("x402") : saysFree && !s.tags.includes("x402"), JSON.stringify(s.tags))
+    check(`${s.id}: name, description and an example, ASCII`, [s.name, s.description, ...(s.examples ?? [])].every((v) => typeof v === "string" && /^[\x20-\x7e]+$/.test(v)) && s.examples?.length > 0, s.description)
+  }
+  check("the free check leads the card and names both doors", cardIds[0] === "check_thesis" && card.skills[0].description.includes("https://mcp.djzs.ai/mcp") && card.skills[0].description.includes("https://mcp.djzs.ai/try/verdict"), card.skills?.[0]?.description)
+  check("the payment block still covers only the two paid routes", JSON.stringify(card.payments?.resources) === JSON.stringify(["https://mcp.djzs.ai/x402/verify_pm_trade", "https://mcp.djzs.ai/x402/verify_perp_trade"]), JSON.stringify(card.payments?.resources))
+  const alias = await (await mf.dispatchFetch("https://mcp.djzs.ai/.well-known/agent.json")).text()
+  check("the older agent.json address serves the same card", alias === JSON.stringify(card) || JSON.stringify(JSON.parse(alias)) === JSON.stringify(card))
 
   console.log("3. successful calls carry structuredContent the SDK accepts")
   irysQueries.length = 0
@@ -203,6 +226,33 @@ try {
   check("verify_pm_trade: unpaid call is a payment-required error", pm.first.body.result?.isError === true, pm.first.text.slice(0, 200))
   check("verify_pm_trade: paid call returns a verdict as structuredContent", ok(pm.paid) && typeof pm.paid.body.result.structuredContent.verdict === "string", pm.paid?.text.slice(0, 400))
   mode.extraction = "perp"
+  // check_order, through the built bundle: the binding it returns is the shared vector's, the exit and the malformed
+  // order spend nothing, and every non-error answer satisfies the declared output schema.
+  const OB = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../skills/djzs-audit-gate/hooks/order-binding.vectors.json"), "utf8"))
+  const fut = OB.vectors.find((v) => v.name === "futures limit buy with attached stop and target")
+  const WHY = "Bitcoin closed back above its 20-day average on rising spot volume after a week of lower lows, so I expect a retest of the prior range high."
+  const ord = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: fut.tool, order: fut.order, thesis: WHY, invalidation: "An hourly close below 47,090 means the reclaim failed." } })
+  const osc = ord.body.result?.structuredContent ?? {}
+  check("check_order: an unpaid call returns a verdict as structuredContent, free and not attested", ok(ord) && osc.status === "OK" && ["PASS", "WAIT", "FAIL"].includes(osc.verdict) && osc.free === true && osc.attested === false, ord.text.slice(0, 400))
+  check("check_order: order_binding is the shared vector's hash and canonical text for that order", osc.order_binding?.sha256 === fut.sha256 && osc.order_binding?.canonical === fut.canonical && osc.order_binding?.scheme === "DJZS-OB-v1", JSON.stringify(osc.order_binding ?? null).slice(0, 300))
+  check("check_order: the audited intent carries the canonical order and its hash", osc.intent?.order === fut.canonical && osc.intent?.order_binding === fut.sha256 && osc.intent?.instrument === "BIP-20DEC30-CDE", JSON.stringify(osc.intent ?? null).slice(0, 300))
+  const exit = OB.vectors.find((v) => v.name === "spot sell is an exit")
+  const ng = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: exit.tool, order: exit.order, thesis: WHY } })
+  check("check_order: an exit is NOT_GATED, a normal result that satisfies the output schema, with no verdict", ok(ng) && ng.body.result.structuredContent.status === "NOT_GATED" && ng.body.result.structuredContent.verdict === undefined && ng.body.result.structuredContent.order_binding?.sha256 === exit.sha256, ng.text.slice(0, 300))
+  const rm = OB.vectors.find((v) => v.name === "edit that removes the attached exits is held")
+  const ed = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: rm.tool, order: rm.order, instrument: "BIP-20DEC30-CDE", side: "long", thesis: WHY } })
+  const esc = ed.body.result?.structuredContent ?? {}
+  check("check_order: an edit that removes an open order's attached stop is checked, not waved through, and its memo says what the edit does", ok(ed) && esc.status === "OK" && typeof esc.verdict === "string" && esc.order_binding?.sha256 === rm.sha256 && esc.intent?.attached_exits === "removed by this edit" && esc.order_facts?.stop_attached === false, ed.text.slice(0, 400))
+  const inv = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: "coinbase_orders_create", order: { product_id: "BTC-USDC", side: "buy", type: "market", quote_size: "100" }, thesis: WHY } })
+  check("check_order: a malformed order is a tool error with a fixed code, never a verdict", inv.body.result?.isError === true && inv.body.result.structuredContent?.status === "INVALID" && inv.body.result.structuredContent?.error === "bad_side", inv.text.slice(0, 300))
+  // The agent card names check_order as free, and the example on the card is an order the tool takes.
+  const coCard = ((await (await mf.dispatchFetch("https://mcp.djzs.ai/.well-known/agent-card.json")).json()).skills ?? []).find((x) => x.id === "check_order")
+  check("check_order: the agent card names it, marks it free and not paid, in ASCII", coCard !== undefined && (coCard.tags ?? []).includes("free") && !(coCard.tags ?? []).includes("x402") && /^Free/.test(coCard.description ?? "") && [coCard.name, coCard.description, ...(coCard.examples ?? [])].every((v) => typeof v === "string" && /^[\x20-\x7e]+$/.test(v)) && coCard.examples?.length > 0, JSON.stringify(coCard ?? null).slice(0, 300))
+  const coEx = (() => { try { return JSON.parse((coCard?.examples?.[0] ?? "").replace(/^check_order /, "")) } catch { return null } })()
+  const exRes = coEx ? await rpc(h, "tools/call", { name: "check_order", arguments: { ...coEx, thesis: WHY, invalidation: "An hourly close below 47,090 means the reclaim failed." } }) : null
+  check("check_order: the card's example order is one the tool checks (not INVALID, not NOT_GATED)", exRes !== null && ok(exRes) && exRes.body.result.structuredContent.status === "OK" && exRes.body.result.structuredContent.order_facts?.stop_attached === true, exRes?.text?.slice(0, 300))
+  const badTool = await rpc(h, "tools/call", { name: "check_order", arguments: { venue: "coinbase", tool: "coinbase_orders_cancel", order: {}, thesis: WHY } })
+  check("check_order: a venue tool it does not cover is refused by the input schema", badTool.body.error !== undefined || badTool.body.result?.isError === true, badTool.text.slice(0, 200))
   const perp = await paidCall(h, "verify_perp_trade", { intent: PERP_INTENT, bracket: { side: "long", entry: 78000, stop: 76200, target: 83000, taker_fee_bps: 4.5 } })
   check("verify_perp_trade: paid call returns a verdict as structuredContent", ok(perp.paid) && typeof perp.paid.body.result.structuredContent.verdict === "string", perp.paid?.text.slice(0, 400))
 } finally {

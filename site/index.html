@@ -428,8 +428,8 @@ const EAS_VIEW = "https://base.easscan.org/attestation/view/";
 const TX_VIEW = "https://basescan.org/tx/";
 // The failing line per ruleset: prediction markets fail at 25, perp and spot at 50. A critical reason fails on its own.
 const LINE = { pm: 25, perp: 50 };
-// viem is needed only for the paid receipt, so it loads only then: the free check never depends on a CDN.
-const VIEM = "https://esm.sh/viem@2.56.1";
+// viem is needed only for the paid receipt, so it loads only then. It is our own copy: djzs-trust-mcp/scripts/site-viem.mjs builds it.
+const VIEM = "/assets/vendor/viem-2.57.14.a0de30b4c8df.js";
 let viemMod = null;
 async function viem(){ if (!viemMod) viemMod = await import(VIEM); return viemMod; }
 

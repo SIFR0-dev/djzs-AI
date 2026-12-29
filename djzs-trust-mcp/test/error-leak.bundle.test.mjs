@@ -438,6 +438,20 @@ try {
     check("NO part of the sentinel", !leaked(o.text, o.headers), o.text.slice(0, 200))
   }
 
+  console.log("16b. check_order (the free MCP tool tied to one order): an extraction outage, and an order carrying the sentinel in its own values")
+  {
+    const h = await mcpSession()
+    const ORDER = { product_id: "BIP-20DEC30-CDE", product_type: "FUTURE", side: "BUY", type: "limit", base_size: "1", limit_price: "48640", attached_stop_loss_price: "47090" }
+    const WHY = "Bitcoin closed back above its 20-day average on rising spot volume, so I expect a retest of the prior range high."
+    mode.anthropic = "401"
+    let o = await mcpCall(h, "check_order", { venue: "coinbase", tool: "coinbase_orders_create", order: ORDER, thesis: WHY })
+    mode.anthropic = "ok"
+    check("check_order: extraction fails -> UNAVAILABLE with the fixed code, no verdict, no binding to mistake for one", o.body.result?.isError === true && /"status": "UNAVAILABLE"/.test(o.tool) && /audit_unavailable/.test(o.tool) && !/"verdict"/.test(o.tool) && !/order_binding/.test(o.tool), o.tool.slice(0, 300))
+    check("check_order: NO part of the sentinel", !leaked(o.text, o.headers), o.text.slice(0, 200))
+    o = await mcpCall(h, "check_order", { venue: "coinbase", tool: "coinbase_orders_create", order: { ...ORDER, side: SENTINEL_URL, product_id: "BIP-20DEC30-CDE" }, thesis: WHY })
+    check("check_order: a malformed order carrying the sentinel -> INVALID with a fixed sentence, the caller's value not repeated", o.body.result?.isError === true && /"status": "INVALID"/.test(o.tool) && /bad_side/.test(o.tool) && !leaked(o.text, o.headers), o.tool.slice(0, 300))
+  }
+
   console.log("17. the only outbound hosts the Worker was refused are the public fallback RPCs and devnet Irys")
   {
     const allowed = new Set(["mainnet.base.org", "base-rpc.publicnode.com", "devnet.irys.xyz",
