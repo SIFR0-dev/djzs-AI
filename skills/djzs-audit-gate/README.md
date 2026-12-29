@@ -82,9 +82,13 @@ Not your reason. Records older than a day are deleted.
 - It stops an agent that skips the check or checks one order and sends another.
   It does not stop one that sets out to cheat. Keep Coinbase's own spend limits
   and automatic stop set: they run on Coinbase's servers.
-- A PASS says the reasoning is stated, bounded and falsifiable. It does not say
-  the trade will make money.
-- When DJZS cannot be reached, no held order goes through. Cancels and closes do.
+- A PASS says the reasoning was complete and free of the listed defects at that
+  moment. It does not say the facts are true, the price is still live, or the
+  trade wins.
+- When DJZS cannot be reached, or the day's shared free checks are used up, no
+  held order goes through. Cancels and closes do.
+- It holds the three Coinbase MCP order tools. It does not see an order placed
+  another way: the Coinbase CLI, an API key in a script, or the Coinbase app.
 
 ## Other clients, and other venues
 
