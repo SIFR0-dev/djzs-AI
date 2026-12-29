@@ -189,21 +189,27 @@ inflated by every WAIT; the tool does not use them.
 
 ---
 
-## Legacy HTTP API (backward-compatible)
+## Legacy HTTP API (retired)
 
-Before the MCP gate, DJZS ran as a paid HTTP audit service. Those endpoints remain for
-backward compatibility the MCP gate above is the current surface. The tiers are metered in
-USDC on Base Mainnet via an `x-payment-proof` header:
+**Retired. Closed in place on 2026-12-28.** This section used to say these paid endpoints were
+still available for backward compatibility. They are not. Checked on 2026-12-28 with unpaid, empty
+requests: `mcp.djzs.ai` answers every route below with 404, and `djzs.ai` answers them with 405.
 
-| Tier | Endpoint | Price | Memo limit |
-|------|----------|------:|-----------|
-| Micro | `POST /api/audit/micro` | $0.10 | 2,000 chars |
-| Founder | `POST /api/audit/founder` | $1.00 | 5,000 chars |
-| Treasury | `POST /api/audit/treasury` | $10.00 | unlimited |
+**Do not send USDC or open an escrow for these tiers.** The old flow took a payment first and its
+transaction hash second, in an `x-payment-proof` header, so a payment made for them now buys
+nothing. No live route settles an escrow either.
 
-`POST /api/audit` aliases the Micro tier, and an escrow-settled variant (`POST /api/audit/escrow`)
-takes on-chain escrow in place of a payment header. These tiers run the older detection path, not
-the Architecture C engine — treat their output as legacy.
+| Tier | Endpoint | Former price | Status |
+|------|----------|-------------:|--------|
+| Micro | `POST /api/audit/micro` | $0.10 | Retired |
+| Micro (alias) | `POST /api/audit` | $0.10 | Retired |
+| Founder | `POST /api/audit/founder` | $1.00 | Retired |
+| Treasury | `POST /api/audit/treasury` | $10.00 | Retired |
+| Escrow-settled | `POST /api/audit/escrow` | paid from on-chain escrow | Retired |
+
+The handlers remain in `server/routes.ts` for reference. They ran the older detection path, not the
+Architecture C engine. To buy an audit today, use [the live MCP gate](#use-it-now--the-live-mcp-gate)
+or [HTTP x402](#pay-it-over-http-x402---the-ecosystem-rail).
 
 ---
 
@@ -266,8 +272,8 @@ edge, never the Worker. The Worker reads `user-agent` in exactly one place — a
 - `djzs-trust-mcp/` — the Cloudflare Worker: the MCP server and the `verify_pm_trade` tool,
   importing the engine and shared taxonomies frozen via a build alias.
 - `server/` (older tiers) — the prior HTTP audit path and its ProofOfLogic / settlement plumbing,
-  retained for backward compatibility. Its legacy detection tier historically used a Venice-hosted
-  model; the Architecture C path does not depend on it.
+  kept for reference and not served (retired, see above). Its legacy detection tier historically
+  used a Venice-hosted model; the Architecture C path does not depend on it.
 
 ---
 

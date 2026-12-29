@@ -1,11 +1,32 @@
+# Content-Security-Policy (2026-12-28). The home page asks a wallet to sign a 2.00 USDC payment, so no other site may
+# put a page from here in a frame (frame-ancestors; X-Frame-Options says the same to old browsers), and a page may load
+# code from, and send data to, only this site and these hosts:
+#   script-src   static.cloudflareinsights.com: Cloudflare Web Analytics, which Cloudflare adds to the live pages itself
+#                (it is in no file here, and curl does not get it; a browser does). Our own code comes from here alone: the
+#                wallet library is /assets/vendor/viem-*.js, built by djzs-trust-mcp/scripts/site-viem.mjs
+#   connect-src  mcp.djzs.ai: the free check, the markets list, the paid routes
+#                scan.djzs.ai: feed.json, for the home page's Scan Room strip
+#                base.llamarpc.com, base-rpc.publicnode.com, mainnet.base.org, 1rpc.io: the Base RPCs /verify reads
+#                uploader.irys.xyz: the Irys index /verify reads
+#                cloudflareinsights.com: Cloudflare's docs name it for Web Analytics (today it reports to this site)
+# 'unsafe-inline' has to stay for now: the pages' own scripts are inline, and Cloudflare adds one to every page (its
+# JavaScript detections). So this does not stop a script injected into a page. It limits which hosts that script could
+# load more code from and call.
+# A page that needs a new host adds it here: djzs-trust-mcp/test/site-headers.test.mjs fails until it does.
 /*
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://mcp.djzs.ai https://scan.djzs.ai https://base.llamarpc.com https://base-rpc.publicnode.com https://mainnet.base.org https://1rpc.io https://uploader.irys.xyz https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 /assets/*
   Cache-Control: public, max-age=86400
 /assets/fonts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+# The name carries the file's own hash, so different code is a different address.
+/assets/vendor/viem-*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 /og.png
@@ -22,12 +43,22 @@
   Cache-Control: public, max-age=3600, must-revalidate
 /fonts.css
   Cache-Control: public, max-age=86400
+# The presenter page runs a Tavus video call, whose hosts are Tavus's to change, so it keeps only the parts of the policy
+# that cannot touch the call. A second value would be added to the first, not replace it, hence the "!" lines.
 /present
   ! Permissions-Policy
   Permissions-Policy: geolocation=(), payment=(), usb=()
+  ! Content-Security-Policy
+  Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 /present.html
   ! Permissions-Policy
   Permissions-Policy: geolocation=(), payment=(), usb=()
+  ! Content-Security-Policy
+  Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+# A browser's built-in PDF viewer can count as a plugin, which object-src 'none' would block.
+/*.pdf
+  ! Content-Security-Policy
+  Content-Security-Policy: frame-ancestors 'none'
 /
   Link: </.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", </llms.txt>; rel="alternate"; type="text/plain"
 /.well-known/ai-catalog.json

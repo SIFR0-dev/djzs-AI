@@ -1,4 +1,4 @@
-// DJZS_SENTINEL: discovery-surfaces.v1 host=mcp.djzs.ai routes=llms.txt,.well-known/x402.json,agent-card,root
+// DJZS_SENTINEL: discovery-surfaces.v1 host=mcp.djzs.ai routes=llms.txt,robots.txt,.well-known/x402.json,.well-known/x402,agent-card,root
 import { PERP_RESOURCE_URL, PERP_DESCRIPTION } from "./http-x402-bazaar.v2";
 //
 // discovery-surfaces.ts
@@ -114,7 +114,7 @@ The gate audits the internal logic of what you submitted. It does not predict wh
 
 ## Discovery
 
-- [x402 manifest](${HOST}/.well-known/x402.json): Machine-readable resource, price, and schema declaration.
+- [x402 manifest](${HOST}/.well-known/x402.json): Machine-readable resource, price, and schema declaration. The only copy: ${HOST}/.well-known/x402 serves the same document, and ${APEX}/.well-known/x402.json redirects here.
 - [Agent card](${HOST}/.well-known/agent-card.json): A2A-style capability descriptor.
 - [Terms of service](${TERMS_URL}): Binding on human and autonomous callers alike.
 
@@ -195,15 +195,23 @@ function perpResourceEntry(): unknown {
   };
 }
 
-// /.well-known/x402.json — host-local mirror, derived from route constants
+// /.well-known/x402.json (and the bare /.well-known/x402): THE manifest, derived from route constants
 // ------------------------------------------------------------------
-function wellKnownX402(): unknown {
+// One copy since 2026-12-19. djzs.ai used to serve its own hand-kept file at the same path. It drifted (last
+// edited 2026-09-09, no perp `data_sources` field) while this file's note said the two could not disagree. The
+// apex file is gone and both of its paths 308 here (site/_redirects). The bare path is the one the x402
+// well-known Internet-Draft names (draft-hawkins-x402-dns-discovery: individual, informational, not ratified):
+// the same document, so a client that follows the draft and one that reads the .json name get the same bytes.
+// test/x402-manifest.test.mjs holds all of it, including the input schemas against the 402 challenge's own
+// discovery declaration (field names and required sets), since those two are typed in separate places.
+export const MANIFEST_PATHS = ["/.well-known/x402.json", "/.well-known/x402"] as const;
+export function wellKnownX402(): unknown {
   const doc = {
     x402Version: 2,
     publisher: "DJZS AI, LLC",
     canonical: `${HOST}/.well-known/x402.json`,
     termsOfService: TERMS_URL,
-    lastUpdated: "2026-09-15",
+    lastUpdated: "2026-12-19",
     resources: [
       {
         type: "http",
@@ -271,10 +279,26 @@ function wellKnownX402(): unknown {
       },
     ],
     notes:
-      "Served from the resource host. The apex manifest at https://djzs.ai/.well-known/x402.json is the publisher-level copy; both are generated from the same route constants and cannot disagree with the live 402 challenge.",
+      `One copy. ${HOST}/.well-known/x402 serves this same document; ${APEX}/.well-known/x402.json and ${APEX}/.well-known/x402 redirect here (308). Price, pay-to, network, asset, resource URLs and descriptions are imported from the constants the live 402 challenge is built from; the input schemas carry the challenge's field names and required fields.`,
   };
   (doc.resources as unknown[]).push(perpResourceEntry());
   return doc;
+}
+
+// ------------------------------------------------------------------
+// /robots.txt: open to every crawler, on purpose. The paid routes answer GET and HEAD with their 402 offer
+// so an indexer can read the price and input schema without paying (the S1-S6 discovery fix, 2026-08-29),
+// and /mcp is what MCP registries probe. A Disallow on either would undo that for every crawler that obeys
+// robots.txt, which costs more than the 402s and stream timeouts a site auditor counts as errors. Those are
+// excluded in the auditor's own settings, not here.
+// ------------------------------------------------------------------
+export function robotsTxt(): string {
+  return `# ${HOST}: DJZS audit gate. Crawlers are welcome everywhere: the paid routes answer GET with
+# their x402 offer (price and input schema), so they can be read without paying.
+# Discovery: /llms.txt /.well-known/x402.json /.well-known/agent-card.json /openapi.json
+User-agent: *
+Allow: /
+`;
 }
 
 // ------------------------------------------------------------------
@@ -324,7 +348,36 @@ function agentCard(): unknown {
     capabilities: { streaming: false, pushNotifications: false },
     defaultInputModes: ["application/json"],
     defaultOutputModes: ["application/json"],
+    // Every tool the MCP server lists has an entry here, the free ones first: until 2026-12-27 the card named only
+    // the two paid audits, so an agent that read it never learned it could try the check without paying.
+    // test/mcp-metadata.bundle.test.mjs compares these ids with a live tools/list. The free caps are the route's own.
     skills: [
+      {
+        id: "check_thesis",
+        name: "Check a trade thesis for free",
+        description:
+          `Free pre-trade check for a prediction-market bet or a perp or spot trade: the same rules and engine as the paid audits, with no wallet, no payment and no receipt. Returns PASS/WAIT/FAIL and the reasons. Two ways to call it: the MCP tool check_thesis at ${HOST}/mcp (one daily pool shared by all callers), or POST ${HOST}/try/verdict (${TRY_ANON_DAILY_LIMIT} a day per anon id, ${TRY_DAILY_LIMIT} per wallet that signs). Audit, not advice.`,
+        tags: ["audit", "free", "prediction-markets", "perpetuals", "spot", "trading"],
+        examples: [
+          'POST /try/verdict {"kind":"pm","anon":"<32 lowercase hex characters, kept by the caller>","intent":{"thesis":"<the venue and market, your side and price, where your odds come from and when you read them, and what would prove you wrong>"}}',
+        ],
+      },
+      {
+        id: "query_agent_trust",
+        name: "Look up an agent's audit record",
+        description:
+          `Free, read-only: an agent's DJZS audit history from the trust contract on Base. Returns PASS, FAIL and WAIT counts and the fail rate with a lower bound, or no rate when there are too few audits to judge. Evidence, not a decision. MCP tool at ${HOST}/mcp.`,
+        tags: ["free", "read-only", "trust", "agents"],
+        examples: ["Before paying or delegating to a wallet, look up its audit record by address."],
+      },
+      {
+        id: "query_pol_certificates",
+        name: "Look up ProofOfLogic certificates",
+        description:
+          `Free, read-only: the DJZS certificates stored on Irys, newest first. Lists only certificates a DJZS key signed. MCP tool at ${HOST}/mcp.`,
+        tags: ["free", "read-only", "certificates", "verification"],
+        examples: ["List the newest certificates for one agent or project, or only the FAIL verdicts."],
+      },
       {
         id: "verify_pm_trade",
         name: "Verify prediction-market trade intent",
@@ -489,7 +542,10 @@ export function handleDiscoverySurfaces(request: Request): Response | null {
   if (path === "/llms.txt") {
     return text(llmsTxt(), "text/plain; charset=utf-8");
   }
-  if (path === "/.well-known/x402.json") {
+  if (path === "/robots.txt") {
+    return text(robotsTxt(), "text/plain; charset=utf-8");
+  }
+  if ((MANIFEST_PATHS as readonly string[]).includes(path)) {
     return json(wellKnownX402());
   }
   if (path === "/.well-known/agent-card.json" || path === "/.well-known/agent.json") {

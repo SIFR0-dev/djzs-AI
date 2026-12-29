@@ -12,8 +12,11 @@ git log --oneline -1          # HEAD is the source of truth
 
 ## 1. Ground truth
 - Canonical branch: `main`. All engine-v2 / PM work lives here.
-- `main` = legacy deploy lineage ONLY — it has **no engine-v2** and no `/api/v2/audit`.
-  Do not assume `main` reflects current state.
+- (Corrected 2026-12-28 — the repo outranked the brief: the next line here said `main` was the
+  legacy deploy lineage only, with **no engine-v2** and no `/api/v2/audit`, and not to assume it
+  reflects current state. That contradicted the line above. `server/engine-v2/` is on `main`, and
+  `server/routes.ts` defines `/api/v2/audit` there. §6 repeats the old claim as of 2026-07-04; read
+  it as history.)
 - One task per session; re-confirm pwd/branch/HEAD at the top of each task.
 
 ## 2. Engine state (engine-v2 is canonical)

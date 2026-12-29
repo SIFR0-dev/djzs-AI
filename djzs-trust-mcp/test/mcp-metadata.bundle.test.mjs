@@ -3,6 +3,7 @@
  * real /mcp transport. Holds the directory-compatibility fixes of 2026-11-20:
  *   - initialize returns serverInfo.title / description / websiteUrl / icons (SVG + >=128px) and
  *     non-empty instructions, with name/version and the tools capability unchanged;
+ *   - the agent card names every one of those tools, free ones marked free (2026-12-27);
  *   - every tool declares boolean readOnlyHint / destructiveHint / idempotentHint / openWorldHint,
  *     a title, and an outputSchema;
  *   - every SUCCESSFUL call returns structuredContent that the SDK accepts against that schema
@@ -172,6 +173,26 @@ try {
   check("the order check is read-only, not idempotent, and its description is ASCII", by.check_order?.readOnlyHint === true && by.check_order?.idempotentHint === false && /^[\x20-\x7e]+$/.test(tools.find((t) => t.name === "check_order")?.description ?? "\u00e9"))
   check("the order check takes the venue, the venue tool and the order, and needs a reason", (() => { const t = tools.find((x) => x.name === "check_order")?.inputSchema ?? {}; return ["venue", "tool", "order", "thesis"].every((k) => (t.required ?? []).includes(k)) && t.properties?.tool?.enum?.join(",") === "coinbase_orders_create,coinbase_orders_edit,coinbase_trading_orders_create" })())
   check("paid tools are not read-only and not idempotent", by.verify_pm_trade?.readOnlyHint === false && by.verify_perp_trade?.idempotentHint === false)
+
+  console.log("2b. the agent card names every tool the server lists, and says which are free")
+  const cardRes = await mf.dispatchFetch("https://mcp.djzs.ai/.well-known/agent-card.json")
+  const card = await cardRes.json()
+  const cardIds = (card.skills ?? []).map((s) => s.id)
+  const live = tools.map((t) => t.name)
+  const missing = live.filter((n) => !cardIds.includes(n)), extra = cardIds.filter((n) => !live.includes(n))
+  check("the card has one entry for every live tool, and none for a tool that is not there", missing.length === 0 && extra.length === 0 && new Set(cardIds).size === cardIds.length,
+    `${missing.length ? `not on the card: ${missing.join(", ")} (add an entry to agentCard() in src/discovery-surfaces.ts). ` : ""}${extra.length ? `on the card but not a tool: ${extra.join(", ")}. ` : ""}card: ${cardIds.join(",")}`)
+  // Free on the card must mean free on the server: the paid tools are the two that answer an unpaid call with a payment demand (section 3).
+  const PAID = ["verify_pm_trade", "verify_perp_trade"]
+  for (const s of card.skills ?? []) {
+    const saysFree = (s.tags ?? []).includes("free") && /^Free/.test(s.description ?? "")
+    check(`${s.id}: the card ${PAID.includes(s.id) ? "does not call a paid audit free" : "says it is free"}`, PAID.includes(s.id) ? !(s.tags ?? []).includes("free") && s.tags.includes("x402") : saysFree && !s.tags.includes("x402"), JSON.stringify(s.tags))
+    check(`${s.id}: name, description and an example, ASCII`, [s.name, s.description, ...(s.examples ?? [])].every((v) => typeof v === "string" && /^[\x20-\x7e]+$/.test(v)) && s.examples?.length > 0, s.description)
+  }
+  check("the free check leads the card and names both doors", cardIds[0] === "check_thesis" && card.skills[0].description.includes("https://mcp.djzs.ai/mcp") && card.skills[0].description.includes("https://mcp.djzs.ai/try/verdict"), card.skills?.[0]?.description)
+  check("the payment block still covers only the two paid routes", JSON.stringify(card.payments?.resources) === JSON.stringify(["https://mcp.djzs.ai/x402/verify_pm_trade", "https://mcp.djzs.ai/x402/verify_perp_trade"]), JSON.stringify(card.payments?.resources))
+  const alias = await (await mf.dispatchFetch("https://mcp.djzs.ai/.well-known/agent.json")).text()
+  check("the older agent.json address serves the same card", alias === JSON.stringify(card) || JSON.stringify(JSON.parse(alias)) === JSON.stringify(card))
 
   console.log("3. successful calls carry structuredContent the SDK accepts")
   irysQueries.length = 0
