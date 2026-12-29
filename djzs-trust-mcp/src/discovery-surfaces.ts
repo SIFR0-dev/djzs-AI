@@ -92,11 +92,15 @@ const PRICE_HUMAN = `${PRICE_USD.toFixed(2)} USDC`;
 function llmsTxt(): string {
   return `# ${SERVICE_NAME}
 
-> Deterministic adversarial logic audit for prediction-market trade intents. Paid per call over x402 or MPP (${PRICE_HUMAN} on Base). Out-of-scope requests are refused WITHOUT CHARGE. Audit, not advice.
+> Deterministic adversarial logic audit for trade intents: prediction-market orders, and perpetual or spot trades. Free check with no receipt; paid audit with a receipt over x402 or MPP (${PRICE_HUMAN} on Base). Out-of-scope requests are refused WITHOUT CHARGE. Audit, not advice.
 
-Submit a trade intent; receive a verdict — PASS, WAIT, or FAIL — with a risk score, defect flags, a hash of the submitted intent, and an on-chain Proof-of-Logic receipt. A detection layer reads the intent, a deterministic TypeScript layer decides. One scope check governs both transports, so the MCP tool and the HTTP endpoint cannot drift apart.
+Submit a trade intent; receive a verdict (PASS, WAIT, or FAIL) with a risk score, defect flags and a hash of the submitted intent. A paid audit adds an on-chain Proof-of-Logic receipt. A detection layer reads the intent, a deterministic TypeScript layer decides. One scope check governs both transports, so the MCP tool and the HTTP endpoint cannot drift apart.
 
 The gate audits the internal logic of what you submitted. It does not predict whether a trade will make money.
+
+## MCP server
+
+- [Streamable HTTP MCP](${HOST}/mcp): Add ${HOST}/mcp to any MCP client. No key and no account. Tools: check_thesis (free: the same engine and rules, no payment, no receipt, a shared daily pool), check_order (free: the same check for one Coinbase order, sent exactly as it will be placed; the verdict carries order_binding, a sha256 of the order, so a gate in front of the venue can match the order placed to the order checked; DJZS places and holds nothing), verify_pm_trade and verify_perp_trade (${PRICE_HUMAN} each, with a receipt), query_pol_certificates and query_agent_trust (free registry reads).
 
 ## Paid endpoints
 
@@ -122,7 +126,7 @@ The gate audits the internal logic of what you submitted. It does not predict wh
 
 ## Receipts
 
-A production audit settled on 2026-08-20 returned WAIT with risk 0 and the single flag unknown:invalidation_condition — the engine declined to clear its own advertised example intent because the invalidation condition did not resolve. Verdict hash ${REAL_VERDICT_HASH}; settlement ${REAL_SETTLE_TX} on ${NETWORK}.
+A production audit settled on 2026-08-20 returned WAIT with risk 0 and the single flag unknown:invalidation_condition: the engine declined to clear its own advertised example intent because the invalidation condition did not resolve. Verdict hash ${REAL_VERDICT_HASH}; settlement ${REAL_SETTLE_TX} on ${NETWORK}.
 
 ## Operator
 
@@ -392,6 +396,17 @@ function agentCard(): unknown {
         tags: ["audit", "perpetuals", "spot", "trading", "verification", "x402"],
         examples: [
           'POST {"intent":{"instrument":"BTC-PERP","side":"LONG","leverage":5,"entry":78900,"stop_loss":76200,"take_profit":83000,"size_usd":3000,"venue":"Binance","thesis":"Funding reset to 2% after the weekend flush; 80K held on the daily close; ETF inflows resumed. Invalidation: daily close below 76,200. Oracle: Binance mark price."}}',
+        ],
+      },
+      // Free, and listed last for now: move it up beside the other free tools once the card names them.
+      {
+        id: "check_order",
+        name: "Check one Coinbase order for free",
+        description:
+          `Free pre-trade check of one Coinbase order, sent exactly as it will be placed: the same rules and engine as the paid audits, with no wallet, no payment and no receipt. Returns PASS/WAIT/FAIL with the reasons and order_binding, a sha256 of the order's arguments, so a gate in front of the venue can match the order placed to the order checked. Exits are never gated. DJZS places, routes and holds nothing. MCP tool at ${HOST}/mcp, on the same shared daily pool as check_thesis.`,
+        tags: ["audit", "free", "perpetuals", "spot", "prediction-markets", "trading"],
+        examples: [
+          'check_order {"venue":"coinbase","tool":"coinbase_orders_create","order":{"product_id":"BTC-USDC","side":"BUY","type":"limit","quote_size":"100","limit_price":"48640","attached_stop_loss_price":"47090"},"thesis":"<why the price should go that way, in the user\'s own words>","invalidation":"<what would prove it wrong>"}',
         ],
       },
     ],
