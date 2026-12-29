@@ -101,6 +101,8 @@ jobs:
         working-directory: djzs-trust-mcp
       - name: "Gate hook: no fresh PASS for the exact order, no order; exits never held; a raced audit is used once (offline)"
         run: node --test skills/djzs-audit-gate/hooks/djzs-gate-hook.test.mjs
+      - name: "One-step install: the plugin's manifests agree with the skill and the install by hand, and the hook is run the way the plugin runs it (offline)"
+        run: node --test skills/djzs-audit-gate/hooks/plugin.test.mjs
       - name: "Home page examples: each recorded answer hashes to the text beside it and to its own verdict; today's ruleset"
         run: npx tsx test/site-examples.test.mjs
         working-directory: djzs-trust-mcp
