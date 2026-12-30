@@ -182,6 +182,14 @@ try {
   const v200 = validate(tv.responses["200"].content["application/json"].schema, vbody)
   check("/try/verdict response matches the documented 200 schema", v200 === null, v200)
 
+  // What x-guidance says the gate reads is held to what a real answer carries: agents read that line before they pay.
+  const guidance = doc.info?.["x-guidance"] ?? ""
+  const listed = tv.responses["200"].content["application/json"].schema.properties
+  for (const k of ["sources", "settlement_check"]) {
+    check(`a real answer carries ${k} unscored, the schema lists it and x-guidance names it`, vbody[k]?.scored === false && Boolean(listed[k]?.description) && guidance.includes("`" + k + "`"), JSON.stringify(vbody[k])?.slice(0, 160))
+  }
+  check("x-guidance does not deny either check", !/does not read markets|already settled/.test(guidance), guidance)
+
   const qr = await mf.dispatchFetch(`https://mcp.djzs.ai/try/quota?anon=${anon}`)
   const qbody = await qr.json()
   const q200 = validate(tq.responses["200"].content["application/json"].schema, qbody)
