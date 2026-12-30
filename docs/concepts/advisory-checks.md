@@ -21,8 +21,6 @@ For each URL in the thesis (up to three), the check reads the page, or the sourc
 
 A language model may propose a passage. It counts only if it appears verbatim in the fetched page, and every figure is matched by exact value. `source_sha256` is the hash of what was read. Source: `djzs-trust-mcp/src/source-check.ts`.
 
-Receipt schema v3, which is built but not deployed, records a hash of this block so an edited copy can be told from the original. `sourcesHash` is the sha256 of the block as JSON with its keys sorted at every level and no whitespace. It is a record, not a score. The market-rules check below is not covered.
-
 ## Market rules (`settlement_check`, DJZS-SET-v0.2)
 
 The check finds the market the thesis names: a Kalshi or Polymarket link, a Kalshi ticker in the text, or a `market:` line. It reads the venue's public rules for that market and compares what the thesis states about settlement. No model is involved.
@@ -50,6 +48,12 @@ Prices, odds, stake sizes, clock times and the market's own id are removed befor
 | `not_checked`     | Venue reads are switched off (`SETTLEMENT_CHECK = "off"`).                      |
 
 `rules_sha256` is the hash of exactly the text compared (the market's question and outcome, then its rules), and `read_at` is when it was read. A Polymarket question often carries the figure its rules point to ("the price specified in the title"), so the question is compared too. Source: `djzs-trust-mcp/src/settlement-check.ts`.
+
+## On the public record
+
+Receipt schema v3, which is built but not deployed, records a hash of each check, `sourcesHash` and `settlementCheckHash`, so an edited copy can be told from the original. Each is the sha256 of `{"block": …, "intent": …}` as JSON, with its keys sorted at every level and no whitespace. The block is the one on your receipt and the intent is the one you sent. They are a record, not a score.
+
+The intent is in the hash because the record is public and names the paying wallet. A market-rules block can be nothing but public market data and a time, so hashed alone it would let a stranger work out which market you asked about.
 
 ## Why they are not scored yet
 

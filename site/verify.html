@@ -184,7 +184,7 @@ const DJZS_SCHEMA="0x5ef67e2b8c617635431401d2872b2a6f79eeba54a8e19fd5ecd45aceda2
 // resolver's address, lower case; empty until the deploy in VERDICT_RULE.md lands, and every v3 check
 // below stays dormant until then. Its UID is keccak256(encodePacked(schema, resolver, false)).
 const DJZS_RESOLVER="";
-const SCHEMA_V3_TEXT="bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash,bytes32 sourcesHash";
+const SCHEMA_V3_TEXT="bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash,bytes32 sourcesHash,bytes32 settlementCheckHash";
 const DJZS_SCHEMA_V3=DJZS_RESOLVER?keccak256(encodePacked(["string","address","bool"],[SCHEMA_V3_TEXT,DJZS_RESOLVER,false])).toLowerCase():null;
 const RPCS=["https://base.llamarpc.com","https://base-rpc.publicnode.com","https://mainnet.base.org","https://1rpc.io/base"];
 // Irys provenance. The tags on an item are strings anyone can write; the SIGNER
@@ -211,7 +211,7 @@ const TYPES={DJZSIntent:[{name:"action",type:"string"},{name:"venue",type:"strin
 const ZERO32="0x"+"00".repeat(32);
 const EAS_ABI=parseAbi(["function getAttestation(bytes32 uid) view returns ((bytes32 uid,bytes32 schema,uint64 time,uint64 expirationTime,uint64 revocationTime,bytes32 refUID,address recipient,address attester,bool revocable,bytes data))"]);
 const FIELDS=[{type:"bytes32"},{type:"string"},{type:"uint8"},{type:"string[]"},{type:"string"}];
-const FIELDS_V3=[...FIELDS,{type:"uint8"},{type:"bool"},{type:"bool"},{type:"bytes32"},{type:"bytes32"}];
+const FIELDS_V3=[...FIELDS,{type:"uint8"},{type:"bool"},{type:"bool"},{type:"bytes32"},{type:"bytes32"},{type:"bytes32"}];
 const RESOLVER_ABI=parseAbi(["function check(bytes data) view returns (bool ok, uint16 riskScore, uint8 verdictCode, bytes32 intentHash)"]);
 const VERDICT_OF_CODE={1:"PASS",2:"WAIT",3:"FAIL"};
 
@@ -272,12 +272,12 @@ function toDJZSIntent(pm,route){const c=x=>BigInt(Math.round((typeof x==="number
 // END intent-mapping
 // exact port of engine-adapter.ts renderIntentText, the v1 binding rule
 function renderIntentText(i){if(typeof i==="string")return i;if(!i||typeof i!=="object")return String(i);return Object.keys(i).sort().map(k=>{const v=i[k];const s=typeof v==="string"?v:(typeof v==="number"||typeof v==="boolean")?String(v):JSON.stringify(v);return `${k}: ${s}`}).join("\n")}
-// BEGIN sources-hash · test/verify-page.test.mjs runs THIS text against the gate's sourcesHash (djzs-trust-mcp/src/source-check.ts)
-// sha256 over the receipt's `sources` block as canonical JSON: keys sorted at every level, no whitespace. Every field counts,
-// the page reader's name included, so nothing here depends on which reader the gate used.
+// BEGIN advisory-hash · test/verify-page.test.mjs runs THIS text against the gate's advisoryHash (djzs-trust-mcp/src/advisory-hash.ts)
+// sha256 over {block, intent} as JSON: keys sorted at every level, no whitespace. Every field counts. The intent is in it so that nobody
+// can work out from the public hash alone what was checked.
 function canonical(v){if(v===null||typeof v!=="object")return JSON.stringify(v);if(Array.isArray(v))return"["+v.map(canonical).join(",")+"]";return"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",")+"}"}
-const sourcesHash=block=>sha256hex(canonical(block));
-// END sources-hash
+const advisoryHash=(block,intent)=>sha256hex(canonical({block,intent}));
+// END advisory-hash
 async function sha256hex(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return"0x"+[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function rpc(method,params){let last;for(const url of RPCS){try{const r=await fetch(url,{method:"POST",signal:AbortSignal.timeout(NET_MS),headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});if(!r.ok){last=new Error(url+" HTTP "+r.status);continue}const j=await r.json();if(j.error){last=new Error(j.error.message);continue}return{result:j.result,node:url.replace("https://","")}}catch(e){last=e}}throw last||new Error("no reachable Base node")}
 
@@ -340,25 +340,26 @@ async function runChecks(C){
   if(!(r.intent&&(r.intent_hash||r.intent_sha256)))C.push({r:"wait",tok:"WAIT",name:"The thesis it was for",chip:"ABSENT",body:"Receipt lacks intent + a binding key."});
 
   // 3: attestation on EAS
-  let attOK=false,recordedSources=null; // recordedSources: the attested sourcesHash, taken only from a v3 record that matches this receipt
+  let attOK=false,readV2=false,recorded=null; // recorded: the attested hashes of the two advisory checks, taken only from a v3 record that matches this receipt and its thesis
   if(!r.eas_uid)C.push({r:"wait",tok:"WAIT",name:"The public record",chip:"ABSENT",body:r.eas_error?"Gate reported an attestation failure. The verdict was still delivered and charged; the on-chain record did not land.":"Receipt carries no eas_uid (pre-v2 receipt).",ev:r.eas_error||""});
   else if(attRead?.err)C.push({r:"wait",tok:"WAIT",name:"The public record",chip:"UNREACHABLE",body:"Could not read EAS from this browser.",ev:attRead.err.message,link:lnk("view on EASScan","https://base.easscan.org/attestation/view/",r.eas_uid)});
   else try{const {a,node}=attRead;
       if(!a||norm(a.uid)!==norm(r.eas_uid)||/^0x0+$/.test(a.uid))C.push({r:"fail",tok:"FAIL",name:"The public record",chip:"NOT FOUND",body:"No attestation exists at this UID.",ev:r.eas_uid});
       else{const isV3=!!DJZS_SCHEMA_V3&&norm(a.schema)===DJZS_SCHEMA_V3;
-        const [ih,verdict,risk,flags,ruleset,unknownCount,bounded,thesisPresent,policyHash,attestedSources]=decodeAbiParameters(isV3?FIELDS_V3:FIELDS,a.data);
+        const [ih,verdict,risk,flags,ruleset,unknownCount,bounded,thesisPresent,policyHash,sourcesHash,settlementCheckHash]=decodeAbiParameters(isV3?FIELDS_V3:FIELDS,a.data);
         const schemaOK=norm(a.schema)===DJZS_SCHEMA||isV3,attesterOK=norm(a.attester)===DJZS_ATTESTER,revoked=a.revocationTime!==0n;
         const bindMatch=recomputed?norm(ih)===norm(recomputed):recomputeThrew?false:norm(ih)===norm(r.intent_hash);
         const verdictOK=verdict===r.verdict&&Number(risk)===Number(r.risk_score)&&JSON.stringify([...flags].sort())===JSON.stringify([...(r.flags||[])].sort());
         attOK=schemaOK&&attesterOK&&!revoked&&bindMatch&&verdictOK;
-        if(isV3&&attOK)recordedSources=norm(attestedSources);
+        if(isV3&&attOK&&r.intent)recorded={sources:norm(sourcesHash),settlement_check:norm(settlementCheckHash)};
+        readV2=schemaOK&&!isV3;
         // The receipt's intent could not be hashed: the attested intentHash is tied to NOTHING here. Unproven (WAIT), not confirmed,
         // unless something else already contradicts the receipt (then it is FAIL as before).
         const unbound=!attOK&&recomputeThrew&&schemaOK&&attesterOK&&!revoked&&verdictOK;
         const why=[!schemaOK&&"schema is not the DJZS schema",!attesterOK&&"attester is not the DJZS attester",revoked&&"attestation revoked",!bindMatch&&!recomputeThrew&&"attested intentHash != recomputed binding key",!verdictOK&&"attested verdict/risk/flags != receipt"].filter(Boolean);
         C.push({r:attOK?"pass":unbound?"wait":"fail",tok:attOK?"OK":unbound?"WAIT":"FAIL",name:"The public record",chip:attOK?"PROVEN":unbound?"UNBOUND":"CONTRADICTED",
           body:attOK?"EAS holds an attestation from the DJZS attester, under the DJZS schema, onto the paying agent, binding this exact intent hash to this exact verdict. Read from the chain, not from DJZS.":unbound?"An attestation exists at this UID, but the receipt's intent could not be hashed, so nothing ties the attested intentHash to this intent. Unproven, not confirmed.":"The on-chain attestation contradicts the receipt: "+why.join("; ")+".",
-          ev:`uid        ${a.uid}\nschema     ${a.schema}${schemaOK?(isV3?"  == DJZS v3 (resolver-checked)":"  == DJZS v2"):"  MISMATCH"}\nattester   ${a.attester}${attesterOK?"  == DJZS":"  MISMATCH"}\nrecipient  ${a.recipient}\ntime       ${new Date(Number(a.time)*1000).toISOString()}\nfields     ${verdict} · ${risk} · [${flags.join(",")}] · ${ruleset}${isV3?`\ntally      unknown ${unknownCount} · bounded ${bounded} · thesis ${thesisPresent}\npolicy     ${/^0x0+$/.test(policyHash)?"none given":policyHash}  (recorded, not scored)\nsources    ${/^0x0+$/.test(attestedSources)?"none recorded":attestedSources}  (recorded, not scored)`:""}\nintentHash ${ih}${bindMatch?"  == binding key":"  MISMATCH"}\nnode       ${node}`,
+          ev:`uid        ${a.uid}\nschema     ${a.schema}${schemaOK?(isV3?"  == DJZS v3 (resolver-checked)":"  == DJZS v2"):"  MISMATCH"}\nattester   ${a.attester}${attesterOK?"  == DJZS":"  MISMATCH"}\nrecipient  ${a.recipient}\ntime       ${new Date(Number(a.time)*1000).toISOString()}\nfields     ${verdict} · ${risk} · [${flags.join(",")}] · ${ruleset}${isV3?`\ntally      unknown ${unknownCount} · bounded ${bounded} · thesis ${thesisPresent}\npolicy     ${/^0x0+$/.test(policyHash)?"none given":policyHash}  (recorded, not scored)\nsources    ${/^0x0+$/.test(sourcesHash)?"none recorded":sourcesHash}  (recorded, not scored)\nmkt rules  ${/^0x0+$/.test(settlementCheckHash)?"none recorded":settlementCheckHash}  (recorded, not scored)`:""}\nintentHash ${ih}${bindMatch?"  == binding key":"  MISMATCH"}\nnode       ${node}`,
           link:lnk("view on EASScan","https://base.easscan.org/attestation/view/",r.eas_uid)});
         // 3b: the rule on chain. A v3 attestation could only land because DJZSVerdictResolver derived this
         // verdict from this tally; ask the resolver again, from here, so the derivation is read, not trusted.
@@ -372,16 +373,20 @@ async function runChecks(C){
           catch(e){C.push({r:"wait",tok:"WAIT",name:"The verdict rule on Base",chip:"UNREACHABLE",body:"Could not call the resolver from this browser.",ev:e.message})}}}}
     catch(e){C.push({r:"wait",tok:"WAIT",name:"The public record",chip:"UNREACHABLE",body:"Could not read EAS from this browser.",ev:e.message,link:lnk("view on EASScan","https://base.easscan.org/attestation/view/",r.eas_uid)})}
 
-  // 3c: the source check this receipt shows. Schema v3 records a hash of that block, so a result edited or removed after the receipt
-  // was issued shows here. Schema v2 records nothing about it: the page says so in gray, and nothing else changes.
-  const shown=r.sources!==undefined&&r.sources!==null,noneRecorded=recordedSources!==null&&/^0x0+$/.test(recordedSources);
-  if(recordedSources===null){if(shown)C.push({r:"idle",tok:"----",name:"The source check",chip:"NOT COVERED",body:"This receipt shows a source check, but the public record does not cover it, so this page cannot confirm that part. Nothing above depends on it."})}
-  else if(shown||!noneRecorded){const got=shown?await sourcesHash(r.sources):null,same=got===recordedSources;
-    C.push({name:"The source check",...(same?{r:"pass",tok:"OK",chip:"PROVEN",body:"The source check on this receipt is the one on the public record. That proves what the check reported when the receipt was issued, not that the source is right."}
-      :!shown?{r:"wait",tok:"WAIT",chip:"LEFT OUT",body:"The public record includes a source check, and this receipt does not show it. Ask for the full receipt."}
-      :noneRecorded?{r:"fail",tok:"FAIL",chip:"NOT RECORDED",body:"This receipt shows a source check, but the public record says there was none. Do not rely on it."}
-      :{r:"fail",tok:"FAIL",chip:"MISMATCH",body:"The source check on this receipt is not the one on the public record. Do not rely on it."}),
-      ev:`on record   ${noneRecorded?"none":recordedSources}\nrecomputed  ${got??"nothing to hash"}`})}
+  // 3c: the two unscored checks this receipt shows. Schema v3 records a hash of each block, so a result edited or removed after the
+  // receipt was issued shows here. Schema v2 records nothing about them: the page says so in one gray line, and nothing else changes.
+  // When it could not compare them (no node answered, the record is not ours, or the thesis is missing) it says that, never that the record leaves them out.
+  const ADVISORY=[["source check","sources"],["market-rules check","settlement_check"]],has=k=>r[k]!==undefined&&r[k]!==null;
+  if(recorded===null){const seen=ADVISORY.filter(([,k])=>has(k)).map(([n])=>n),two=seen.length>1,them=two?"them":"it";
+    if(seen.length)C.push({r:"idle",tok:"----",name:two?"The source and market-rules checks":"The "+seen[0],chip:readV2?"NOT COVERED":"NOT COMPARED",
+      body:`This receipt shows a ${seen.join(" and a ")}${readV2?`, but the public record does not cover ${them}, so this page`:`. This page could not compare ${them} with the public record, so it`} cannot confirm ${two?"those parts":"that part"}. Nothing above depends on ${them}.`})}
+  else for(const [n,k] of ADVISORY){const shown=has(k),none=/^0x0+$/.test(recorded[k]);if(!shown&&none)continue;
+    const got=shown?await advisoryHash(r[k],r.intent):null;
+    C.push({adv:n,name:"The "+n,...(got===recorded[k]?{r:"pass",tok:"OK",chip:"PROVEN",body:`The ${n} on this receipt is the one on the public record. That proves what the check reported when the receipt was issued, not that the report was right.`}
+      :!shown?{r:"wait",tok:"WAIT",chip:"LEFT OUT",body:`The public record includes a ${n}, and this receipt does not show it. Ask for the full receipt.`}
+      :none?{r:"fail",tok:"FAIL",chip:"NOT RECORDED",body:`This receipt shows a ${n}, but the public record says there was none. Do not rely on it.`}
+      :{r:"fail",tok:"FAIL",chip:"MISMATCH",body:`The ${n} on this receipt is not the one on the public record. Do not rely on it.`}),
+      ev:`on record   ${none?"none":recorded[k]}\nrecomputed  ${got??"nothing to hash"}`})}
 
   empty("Checking 3 of 3: checking who signed the permanent copies…");
   // 4: Irys provenance. Applies to the certificate this receipt names AND to
@@ -426,9 +431,10 @@ async function runChecks(C){
   // provenance failure on the certificate THIS receipt names does, and is
   // included via the Settlement/Attestation/binding trio plus the row itself.
   const prov=C.find(c=>c.name==="The permanent copy");const bR=C.filter(c=>c.name.startsWith("The thesis it was for"));const b={r:bR.some(c=>c.r==="fail")?"fail":bR.find(c=>c.name==="The thesis it was for")?.r==="pass"?"pass":"wait"}; // bound = the current (v2) row passed; the older-receipt (v1) row is a self-consistency check on the receipt and can never bind on its own
-  const src=C.find(c=>c.name==="The source check"); // FAIL only when a v3 record contradicts it; NOT COVERED (v2) and LEFT OUT never change the verdict
-  if(s?.r==="fail"||b?.r==="fail"||a?.r==="fail"||prov?.r==="fail"||src?.r==="fail")setV("fail","MISMATCH","This receipt does not match","At least one thing the receipt says is contradicted by what is on Base. Do not rely on it. The rows below show which.");
-  else if(s?.r==="pass"&&b?.r==="pass"&&a?.r==="pass")setV("pass","MATCH","Receipt verified","The payment is on Base. The receipt is for exactly this thesis. The verdict is on the public record under the payer's address. All three were read without asking DJZS.",src?.chip==="LEFT OUT"?"One thing is missing from this copy: the source check on the public record.":"Anyone who runs this gets the same answer.");
+  // The two unscored checks: FAIL only when a v3 record contradicts one. NOT COVERED, NOT COMPARED and LEFT OUT never change the verdict; LEFT OUT is said at the top.
+  const adv=C.filter(c=>c.adv),left=adv.filter(c=>c.chip==="LEFT OUT").map(c=>"the "+c.adv);
+  if(s?.r==="fail"||b?.r==="fail"||a?.r==="fail"||prov?.r==="fail"||adv.some(c=>c.r==="fail"))setV("fail","MISMATCH","This receipt does not match","At least one thing the receipt says is contradicted by what is on Base. Do not rely on it. The rows below show which.");
+  else if(s?.r==="pass"&&b?.r==="pass"&&a?.r==="pass")setV("pass","MATCH","Receipt verified","The payment is on Base. The receipt is for exactly this thesis. The verdict is on the public record under the payer's address. All three were read without asking DJZS.",left.length?`This copy leaves out part of the public record: ${left.join(" and ")}.`:"Anyone who runs this gets the same answer.");
   else if(s?.r==="pass"&&b?.r==="pass"&&a?.chip==="UNREACHABLE")setV("wait","UNPROVEN","Could not read the public record","The payment and the thesis both check out, but no Base node answered when this page asked for the verdict. That says nothing against the receipt. Wait a moment and check it again.","When it cannot tell, it says so.");
   else if(s?.r==="pass"&&b?.r==="pass")setV("wait","UNPROVEN","Not on the public record yet","The payment and the thesis both check out. This receipt has no public record of the verdict, so this page cannot confirm the verdict.","When it cannot tell, it says so.");
   else if(s?.r==="pass")setV("wait","UNPROVEN","Cannot tie it to the thesis","The payment checks out, but the link to the thesis could not be recomputed from this receipt, so this page cannot say which thesis was checked. Older receipts end here; run the check again to get a current one.","When it cannot tell, it says so.");

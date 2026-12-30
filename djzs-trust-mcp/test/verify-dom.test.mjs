@@ -36,9 +36,9 @@
  * The viem under test is the file the page loads, /assets/vendor/viem-*.js, not the package it is built from.
  *
  *   - schema v3 (section 7), on a copy of the page with DJZS_RESOLVER filled in by the test and nothing else changed:
- *     attestations encoded by the Worker's own encodeVerdictV3, the source check hashed by its own sourcesHash. An
- *     untouched source check reads PROVEN; any one value of it edited reads MISMATCH; removed reads LEFT OUT; and under
- *     v2 the page says the record does not cover it and changes nothing else.
+ *     attestations encoded by the Worker's own encodeVerdictV3, the source check and the market-rules check hashed by its
+ *     own advisoryHash. Untouched, each reads PROVEN; any one-step edit to either reads MISMATCH on that row and fails the
+ *     receipt; removed reads LEFT OUT; and under v2 the page says the record covers neither and changes nothing else.
  *
  * Known limits, stated so the check count is not read as more than it is: the shipped page has DJZS_RESOLVER empty, so the
  * v3 branch is exercised on that copy, never against a deployed resolver; and a Clear / Load / edit made while a run is in flight does
@@ -56,7 +56,8 @@ import { pathToFileURL } from "node:url"
 import { Miniflare } from "miniflare"
 import { encodeAbiParameters, encodeFunctionResult, parseAbi } from "viem"
 import { encodeVerdictV3, schemaUIDv3 } from "../src/attest-worker.ts"
-import { runSourceCheck, sourcesHash } from "../src/source-check.ts"
+import { advisoryHash } from "../src/advisory-hash.ts"
+import { SETTLEMENT, SOURCES, edits, reversed, wire } from "./advisory-blocks.mjs"
 
 let n = 0
 const failures = []
@@ -584,8 +585,8 @@ reset()
   const odd = await recompute({ ...SAMPLE, eas_uid: undefined, verdict: "<b>PASS</b>" })
   check("X22f a verdict that is not PASS, WAIT or FAIL is never echoed on the thesis line", odd.state !== "pass" && line.hidden === true)
 }
-// ── 7. schema v3: the source check on the receipt against the hash on the public record ──
-console.log("7. schema v3: the source check is compared with the hash the gate attested")
+// ── 7. schema v3: the two advisory checks on the receipt against their hashes on the public record ──
+console.log("7. schema v3: the source check and the market-rules check are compared with the hashes the gate attested")
 {
   const RESOLVER = "0x" + "5c".repeat(20)
   const patchedV3 = patched.replace('const DJZS_RESOLVER="";', `const DJZS_RESOLVER="${RESOLVER}";`)
@@ -595,74 +596,106 @@ console.log("7. schema v3: the source check is compared with the hash the gate a
   await import(pathToFileURL(path.join(dir5, "page.mjs")).href + "?v3")
   rmSync(dir5, { recursive: true, force: true })
 
-  const FLOW = "| 23 Dec 2026 | 20.5 | 20.5 | fund flow, US$m, daily total"
-  const block = JSON.parse(JSON.stringify(await runSourceCheck("The fund took in $20.5M on the day, per https://flows.example.com/zec/.", async () => ({ ok: true, pageStatus: 200, markdown: FLOW, highlights: FLOW, fetchedAt: "2026-12-25T04:04:49.625Z" }))))
-  const ZERO = "0x" + "00".repeat(32), V3_UID = "0x" + "c3".repeat(32)
+  const V3_UID = "0x" + "c3".repeat(32)
   const answer = encodeFunctionResult({ abi: parseAbi(["function check(bytes data) view returns (bool ok, uint16 riskScore, uint8 verdictCode, bytes32 intentHash)"]), functionName: "check", result: [true, 0, 1, IH] })
-  const attestV3 = (hash, over = {}) => { reset(); net.resolver = { address: RESOLVER, answer }
-    net.attestations.set(V3_UID, { ...attestation(V3_UID, encodeVerdictV3({ intentHash: IH, verdict: "PASS", riskScore: 0, flags: [], rulesetVersion: "DJZS-PM-v1.0", agent: "0x46448Ea69912Aa8E2191dde67839A4987D269d17", tally: { unknownCount: 0, bounded: true, thesisPresent: true }, ...(hash === ZERO ? {} : { sourcesHash: hash }) })), schema: schemaUIDv3(RESOLVER), ...over }) }
-  const v3Receipt = (sources) => ({ ...(sources === undefined ? {} : { sources }), ...SAMPLE, eas_uid: V3_UID, eas_schema: schemaUIDv3(RESOLVER) })
-  const src = (r) => row(r, "The source check")
-  const H = sourcesHash(block)
+  /** Put a v3 record on the stub chain. A hash left out is left out of the encoder's input too, so it lands as zero. */
+  const attestV3 = (hashes, over = {}) => { reset(); net.resolver = { address: RESOLVER, answer }
+    net.attestations.set(V3_UID, { ...attestation(V3_UID, encodeVerdictV3({ intentHash: IH, verdict: "PASS", riskScore: 0, flags: [], rulesetVersion: "DJZS-PM-v1.0", agent: "0x46448Ea69912Aa8E2191dde67839A4987D269d17", tally: { unknownCount: 0, bounded: true, thesisPresent: true }, ...hashes })), schema: schemaUIDv3(RESOLVER), ...over }) }
+  const receiptV3 = (blocks) => ({ ...blocks, ...SAMPLE, eas_uid: V3_UID, eas_schema: schemaUIDv3(RESOLVER) })
+  const src = (r) => row(r, "The source check"), mkt = (r) => row(r, "The market-rules check")
+  const chips = (r) => `${r.stamp} · source ${src(r)?.chip ?? "no row"} · market rules ${mkt(r)?.chip ?? "no row"}`
+  const S = wire(SOURCES), M = wire(SETTLEMENT), hash = (block) => advisoryHash(block, SAMPLE.intent), HS = hash(S), HM = hash(M)
+  const BOTH = { sourcesHash: HS, settlementCheckHash: HM }, SHOWN = { sources: S, settlement_check: M }
 
-  attestV3(H)
-  const good = await recompute(v3Receipt(block))
-  check("X23a untouched: MATCH; the record, the rule on Base and the source check all hold", good.state === "pass" && row(good, "The public record")?.chip === "PROVEN" && row(good, "The verdict rule on Base")?.chip === "DERIVED" && src(good)?.chip === "PROVEN", `${good.state} ${JSON.stringify(good.rows)}`)
-  check("X23b the record's own hash is shown to the reader", good.ledger.includes(H))
+  attestV3(BOTH)
+  const good = await recompute(receiptV3(SHOWN))
+  check("X23a untouched: MATCH; the record, the rule on Base and both checks hold", chips(good) === "MATCH · source PROVEN · market rules PROVEN" && good.state === "pass" && row(good, "The public record")?.chip === "PROVEN" && row(good, "The verdict rule on Base")?.chip === "DERIVED", `${chips(good)} ${JSON.stringify(good.rows)}`)
+  check("X23b the record's own two hashes are shown to the reader", good.ledger.includes(HS) && good.ledger.includes(HM))
 
-  const leafPaths = []
-  ;(function walk(v, p) { if (v && typeof v === "object") for (const k of Object.keys(v)) walk(v[k], [...p, k]); else leafPaths.push(p) })(block, [])
-  const survived = []
-  for (const p of leafPaths) {
-    const c = structuredClone(block); let o = c; for (const k of p.slice(0, -1)) o = o[k]
-    const k = p[p.length - 1]; o[k] = typeof o[k] === "number" ? o[k] + 1 : typeof o[k] === "boolean" ? !o[k] : `${o[k]}x`
-    attestV3(H)
-    const r = await recompute(v3Receipt(c))
-    if (!(r.state === "fail" && r.stamp === "MISMATCH" && src(r)?.chip === "MISMATCH")) survived.push(`${p.join(".")}: ${r.stamp} ${src(r)?.chip}`)
+  for (const [n, key, mine, other] of [["the source check", "sources", src, mkt], ["the market-rules check", "settlement_check", mkt, src]]) {
+    const all = edits(SHOWN[key]), survived = []
+    for (const e of all) {
+      attestV3(BOTH)
+      const r = await recompute(receiptV3({ ...SHOWN, [key]: e.block }))
+      if (!(r.state === "fail" && r.stamp === "MISMATCH" && mine(r)?.chip === "MISMATCH" && other(r)?.chip === "PROVEN")) survived.push(`${e.label}: ${chips(r)}`)
+    }
+    check(`X23c ${n}: each of ${all.length} one-step edits (a value changed, a key or list item removed or added) reads MISMATCH on its own row and fails the receipt; the other check still holds`, all.length >= 50 && survived.length === 0, survived.join(" | "))
+    attestV3(BOTH)
+    const smuggled = await recompute(JSON.stringify(receiptV3(SHOWN)).replace(`"${key}":{`, `"${key}":{"__proto__":{"status":"supported"},`))
+    check(`X23d ${n}: a __proto__ key slipped in reads MISMATCH`, mine(smuggled)?.chip === "MISMATCH" && smuggled.state === "fail", chips(smuggled))
   }
-  check(`X23c any one of the source check's ${leafPaths.length} values edited: MISMATCH, never MATCH`, leafPaths.length >= 15 && survived.length === 0, survived.join(" | "))
-  attestV3(H)
-  const smuggled = await recompute(JSON.stringify(v3Receipt(block)).replace('"sources":{', '"sources":{"__proto__":{"status":"supported"},'))
-  check("X23d a __proto__ key slipped into the block: MISMATCH", src(smuggled)?.chip === "MISMATCH" && smuggled.state === "fail", JSON.stringify(smuggled.rows))
 
-  const flip = (v) => Array.isArray(v) ? v.map(flip) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).reverse().map((k) => [k, flip(v[k])])) : v
-  attestV3(H)
-  const reordered = await recompute(JSON.stringify(v3Receipt(flip(block)), null, 4)) // the block only: the older thesis hash reads nested intent fields in the order they came
-  check("X23e the same block with its keys in another order and other spacing still holds", reordered.state === "pass" && src(reordered)?.chip === "PROVEN", JSON.stringify(reordered.rows))
+  attestV3(BOTH)
+  const reordered = await recompute(JSON.stringify(receiptV3({ sources: reversed(S), settlement_check: reversed(M) }), null, 4)) // the two blocks only: the older thesis hash reads nested intent fields in the order they came
+  check("X23e the same two blocks with their keys in another order and other spacing still hold", chips(reordered) === "MATCH · source PROVEN · market rules PROVEN", chips(reordered))
+  const otherReader = { ...S, provider: "another-reader" }
+  attestV3({ sourcesHash: hash(otherReader), settlementCheckHash: HM })
+  const swapped = await recompute(receiptV3({ ...SHOWN, sources: otherReader }))
+  check("X23f a receipt whose pages were read by another service verifies the same way", chips(swapped) === "MATCH · source PROVEN · market rules PROVEN", chips(swapped))
+  attestV3(BOTH)
+  const crossed = await recompute(receiptV3({ sources: M, settlement_check: S }))
+  check("X23g each check is held to its own hash: the two blocks swapped read MISMATCH twice", chips(crossed) === "MISMATCH · source MISMATCH · market rules MISMATCH", chips(crossed))
 
-  const otherReader = { ...block, provider: "another-reader" }
-  attestV3(sourcesHash(otherReader))
-  const swapped = await recompute(v3Receipt(otherReader))
-  check("X23f a receipt whose pages were read by another service verifies the same way", swapped.state === "pass" && src(swapped)?.chip === "PROVEN", JSON.stringify(swapped.rows))
+  for (const [label, blocks, want, note] of [
+    ["the source check removed", { settlement_check: M }, "MATCH · source LEFT OUT · market rules PROVEN", "This copy leaves out part of the public record: the source check."],
+    ["the market-rules check removed", { sources: S }, "MATCH · source PROVEN · market rules LEFT OUT", "This copy leaves out part of the public record: the market-rules check."],
+    ["both removed", {}, "MATCH · source LEFT OUT · market rules LEFT OUT", "This copy leaves out part of the public record: the source check and the market-rules check."],
+    ["both set to null", { sources: null, settlement_check: null }, "MATCH · source LEFT OUT · market rules LEFT OUT", "This copy leaves out part of the public record: the source check and the market-rules check."],
+  ]) {
+    attestV3(BOTH)
+    const r = await recompute(receiptV3(blocks))
+    check(`X23h ${label}: LEFT OUT (WAIT), and the note at the top names exactly what is missing; payment, thesis and verdict still hold`, chips(r) === want && [src(r), mkt(r)].every((x) => x.r === (x.chip === "LEFT OUT" ? "wait" : "pass")) && r.vnote.includes(note) && !r.vnote.includes("Anyone who runs this"), `${chips(r)} ${r.vnote}`)
+  }
 
-  attestV3(H)
-  const cut = await recompute(v3Receipt(undefined))
-  check("X23g the source check removed: LEFT OUT (WAIT), and the note at the top says so; payment, thesis and verdict still hold", src(cut)?.chip === "LEFT OUT" && src(cut)?.r === "wait" && cut.state === "pass" && /One thing is missing from this copy/.test(cut.vnote), `${cut.state} ${cut.vnote.slice(0, 200)}`)
-  attestV3(ZERO)
-  const added = await recompute(v3Receipt(block))
-  check("X23h a source check added to a receipt whose record has none: NOT RECORDED, MISMATCH", src(added)?.chip === "NOT RECORDED" && added.state === "fail", JSON.stringify(added.rows))
-  attestV3(ZERO)
-  const neither = await recompute(v3Receipt(undefined))
-  check("X23i none on the record and none on the receipt: MATCH, and no row about it", neither.state === "pass" && !src(neither), JSON.stringify(neither.rows))
-  attestV3(H, { attester: "0x" + "99".repeat(20) })
-  const stranger = await recompute(v3Receipt(block))
-  check("X23j a matching hash attested by somebody else proves nothing: the receipt fails and the source check is not PROVEN", stranger.state === "fail" && src(stranger)?.chip === "NOT COVERED", JSON.stringify(stranger.rows))
+  attestV3({})
+  const added = await recompute(receiptV3(SHOWN))
+  check("X23i both checks added to a receipt whose record has neither: NOT RECORDED twice, and the receipt fails", chips(added) === "MISMATCH · source NOT RECORDED · market rules NOT RECORDED", chips(added))
+  attestV3({ sourcesHash: HS })
+  const oneAdded = await recompute(receiptV3(SHOWN))
+  check("X23j a market-rules check added to a receipt whose record has only a source check: that one is NOT RECORDED, and the receipt fails", chips(oneAdded) === "MISMATCH · source PROVEN · market rules NOT RECORDED", chips(oneAdded))
+  attestV3({ sourcesHash: HS })
+  const perpLike = await recompute(receiptV3({ sources: S }))
+  check("X23k a receipt that never had a market-rules check (the perp route) matches, with no row about one", chips(perpLike) === "MATCH · source PROVEN · market rules no row" && perpLike.vnote.includes("Anyone who runs this gets the same answer."), chips(perpLike))
+  attestV3({})
+  const neither = await recompute(receiptV3({}))
+  check("X23l neither on the record nor on the receipt: MATCH, and no row about either", chips(neither) === "MATCH · source no row · market rules no row", chips(neither))
+  attestV3(BOTH, { attester: "0x" + "99".repeat(20) })
+  const stranger = await recompute(receiptV3(SHOWN))
+  check("X23m matching hashes attested by somebody else prove nothing: the receipt fails and neither check is PROVEN", stranger.state === "fail" && !src(stranger) && !mkt(stranger) && row(stranger, "The source and market-rules checks")?.chip === "NOT COMPARED", JSON.stringify(stranger.rows))
+  // A record nobody read is not a record that leaves something out.
+  for (const [label, receipt, record] of [["v3", receiptV3(SHOWN), () => attestV3(BOTH)], ["v2", { ...SHOWN, ...SAMPLE }, () => { reset(); net.resolver = null }]]) {
+    record(); net.rpcError = "node says no"; net.onlyMethod = "eth_call"
+    const r = await recompute(receipt), gray = row(r, "The source and market-rules checks")
+    check(`X23m2 a ${label} receipt when no node answers for the record: UNPROVEN, and the page never says the record does not cover the checks`, r.stamp === "UNPROVEN" && row(r, "The public record")?.chip === "UNREACHABLE" && gray?.chip === "NOT COMPARED" && !r.ledger.includes("does not cover"), JSON.stringify(r.rows))
+  }
 
-  reset(); net.resolver = null
-  const v2Shown = await recompute({ sources: block, ...SAMPLE })
-  check("X23k schema v2: MATCH as before, with one gray line saying the record does not cover the source check", v2Shown.state === "pass" && src(v2Shown)?.chip === "NOT COVERED" && src(v2Shown)?.r === "idle" && !/One thing is missing/.test(v2Shown.vnote), JSON.stringify(v2Shown.rows))
+  // The hashes hold the thesis, so without it there is nothing to compare: not proven, and not called a mismatch either.
+  attestV3(BOTH)
+  const noThesis = await recompute({ ...receiptV3(SHOWN), intent: undefined })
+  check("X23m3 the thesis removed from the receipt: the checks are NOT COMPARED, never PROVEN and never a MISMATCH", noThesis.stamp === "UNPROVEN" && row(noThesis, "The source and market-rules checks")?.chip === "NOT COMPARED" && !src(noThesis) && !mkt(noThesis), JSON.stringify(noThesis.rows))
+  attestV3({ sourcesHash: advisoryHash(S, { ...SAMPLE.intent, thesis: "another thesis" }), settlementCheckHash: HM })
+  const borrowed = await recompute(receiptV3(SHOWN))
+  check("X23m4 a source check made for another thesis does not pass on this one", chips(borrowed) === "MISMATCH · source MISMATCH · market rules PROVEN", chips(borrowed))
+
+  // Today's receipts. One gray line, whatever the blocks say, and the answer above it does not move.
+  for (const [label, blocks, name] of [["both shown", SHOWN, "The source and market-rules checks"], ["only the source check shown", { sources: S }, "The source check"], ["only the market-rules check shown", { settlement_check: M }, "The market-rules check"]]) {
+    reset(); net.resolver = null
+    const r = await recompute({ ...blocks, ...SAMPLE }), gray = r.rows.filter((x) => x.chip === "NOT COVERED")
+    check(`X23n schema v2, ${label}: MATCH as before, with one gray line named "${name}" saying the record does not cover it`, r.state === "pass" && gray.length === 1 && gray[0].name === name && gray[0].r === "idle" && r.vnote.includes("Anyone who runs this gets the same answer."), JSON.stringify(r.rows))
+  }
   reset()
   const v2Plain = await recompute(SAMPLE)
-  check("X23l schema v2 with no source check on the receipt: no such line", v2Plain.state === "pass" && !src(v2Plain))
+  check("X23o schema v2 with neither check on the receipt: no such line", v2Plain.state === "pass" && !v2Plain.rows.some((x) => x.chip === "NOT COVERED"))
 
-  const hostile = structuredClone(block); hostile.status = PAYLOAD; hostile.checks[0].span = PAYLOAD
-  let dirty = []
-  for (const [label, hash, sources] of [["v3 mismatch", H, hostile], ["v3 match", sourcesHash(hostile), hostile], ["a string for a block", H, PAYLOAD]]) {
-    attestV3(hash)
-    const r = await recompute(v3Receipt(sources)), st = await structure(r.ledger)
+  const hs = structuredClone(S); hs.status = PAYLOAD; hs.checks[0].span = PAYLOAD
+  const hm = structuredClone(M); hm.status = PAYLOAD; hm.rule_excerpt = PAYLOAD; hm.market.id = PAYLOAD
+  const dirty = []
+  for (const [label, hashes, blocks] of [["v3 mismatch", BOTH, { sources: hs, settlement_check: hm }], ["v3 match", { sourcesHash: hash(hs), settlementCheckHash: hash(hm) }, { sources: hs, settlement_check: hm }], ["strings for blocks", BOTH, { sources: PAYLOAD, settlement_check: PAYLOAD }]]) {
+    attestV3(hashes)
+    const r = await recompute(receiptV3(blocks)), st = await structure(r.ledger)
     if (st.problems.length) dirty.push(`${label}: ${st.problems.join("; ")}`)
   }
-  check("X23m markup inside the source check never becomes markup on the page", dirty.length === 0, dirty.join(" | "))
+  check("X23p markup inside either check never becomes markup on the page", dirty.length === 0, dirty.join(" | "))
   net.resolver = null
 }
 check("every network call carries a time limit, so a silent node cannot hang the page", (script.match(/await fetch\(/g) ?? []).length === (script.match(/signal:AbortSignal\.timeout\(NET_MS\)/g) ?? []).length)

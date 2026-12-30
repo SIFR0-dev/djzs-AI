@@ -29,7 +29,7 @@
  *
  * NOT SCORED (v0.2). The block rides beside the verdict like the perp `mechanics` block: it never enters
  * the extraction input, risk_score, the verdict, verdict_hash or the PoL certificate. The EAS attestation never
- * states its result either; under receipt schema v3 it carries sourcesHash(block), a commitment and nothing more.
+ * states its result either; under receipt schema v3 it carries a hash of this block (advisory-hash.ts), a record and nothing more.
  * Letting a status move the verdict is a versioned taxonomy change and goes through the Q2 acceptance bar
  * first. Every failure here is fail-soft: the audit is never blocked, delayed past the budget, or altered.
  *
@@ -606,29 +606,6 @@ export async function runSourceCheck(intent: string, fetcher: PageFetcher | null
   } catch {
     return block("error", [])
   }
-}
-
-/**
- * Canonical JSON: keys sorted at every level, no whitespace. The same function as `canonical` in site/verify.html.
- * Not the engine's canonicalize: that one rebuilds objects, and JavaScript lists number-like keys first whatever
- * order they are added in, so "sorted" would stop being true the day a block carried one.
- */
-function canonical(v: unknown): string {
-  if (v === null || typeof v !== "object") return JSON.stringify(v)
-  if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]"
-  const o = v as Record<string, unknown>
-  return "{" + Object.keys(o).sort().map((k) => JSON.stringify(k) + ":" + canonical(o[k])).join(",") + "}"
-}
-
-/**
- * What a v3 attestation commits to: sha256 over the canonical JSON of the block as the receipt shows it (the
- * bytes JSON.stringify would send, keys sorted at every level, no whitespace). Every field is covered, the
- * provider's name included, so the commitment is the same whichever page reader answered.
- * site/verify.html recomputes it in the reader's browser (BEGIN sources-hash); test/verify-page.test.mjs holds
- * the two copies together.
- */
-export function sourcesHash(block: unknown): `0x${string}` {
-  return sha256Hex(canonical(JSON.parse(JSON.stringify(block)))) as `0x${string}`
 }
 
 /** Env-driven entry point for the Worker. Starts the check; the caller awaits it beside extraction. */

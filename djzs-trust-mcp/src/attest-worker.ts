@@ -23,13 +23,13 @@ export const ATTESTER        = "0xfB0e11471D41f88D1eE43A1bA38d885fb6b77824" as c
  * policy its agent ran under, ZERO32 when none was given. Recorded and indexed by the resolver, never read
  * by the rule, so it cannot change a verdict. Reserved before v3 is registered because a schema is immutable.
  *
- * sourcesHash (last field) commits to the source check the receipt shows: sourcesHash() in source-check.ts over
- * the `sources` block, ZERO32 when the receipt has none. Recorded, never read by the rule. It is what lets
- * djzs.ai/verify tell the source check that was issued from one that was edited afterwards. Added before v3 is
- * registered, for the same reason.
+ * sourcesHash and settlementCheckHash (the last two fields) commit to the two advisory checks the receipt shows: a hash
+ * (advisory-hash.ts) of its `sources` and `settlement_check` blocks, each with the intent, ZERO32 for a block the receipt does not have.
+ * Recorded, never read by the rule. They let djzs.ai/verify tell a check as it was issued from one edited or removed
+ * afterwards. Added before v3 is registered, for the same reason.
  */
 export const EAS_SCHEMA_V3 =
-  "bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash,bytes32 sourcesHash" as const;
+  "bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash,bytes32 sourcesHash,bytes32 settlementCheckHash" as const;
 export function schemaUIDv3(resolver: Address): Hex {
   return keccak256(encodePacked(["string", "address", "bool"], [EAS_SCHEMA_V3, resolver, false]));
 }
@@ -47,7 +47,7 @@ const EAS_ABI = parseAbi([
   "event Attested(address indexed recipient, address indexed attester, bytes32 uid, bytes32 indexed schemaUID)",
 ]);
 const VERDICT_PARAMS = [{ type: "bytes32" }, { type: "string" }, { type: "uint8" }, { type: "string[]" }, { type: "string" }] as const;
-const VERDICT_PARAMS_V3 = [...VERDICT_PARAMS, { type: "uint8" }, { type: "bool" }, { type: "bool" }, { type: "bytes32" }, { type: "bytes32" }] as const;
+const VERDICT_PARAMS_V3 = [...VERDICT_PARAMS, { type: "uint8" }, { type: "bool" }, { type: "bool" }, { type: "bytes32" }, { type: "bytes32" }, { type: "bytes32" }] as const;
 
 export type Verdict = "PASS" | "WAIT" | "FAIL";
 /** The rest of the tally (DJZS-VR-v1.0). Only a v3 attestation carries it. */
@@ -55,8 +55,10 @@ export type AttestedTally = { unknownCount: number; bounded: boolean; thesisPres
 export type VerdictAttestation = { intentHash: Hex; verdict: Verdict; riskScore: number; flags: string[]; rulesetVersion: string; agent: Address; tally?: AttestedTally;
   /** v3 only: the operator's policy hash, 0x + 64 hex. Absent = ZERO32. Never scored. */
   policyHash?: Hex;
-  /** v3 only: the receipt's `sources` block, hashed (source-check.ts, sourcesHash). Absent = ZERO32. Never scored. */
-  sourcesHash?: Hex };
+  /** v3 only: the receipt's `sources` block, hashed (advisory-hash.ts). Absent = ZERO32. Never scored. */
+  sourcesHash?: Hex;
+  /** v3 only: the receipt's `settlement_check` block, hashed the same way. Absent = ZERO32. Never scored. */
+  settlementCheckHash?: Hex };
 export type WorkerEnv = { DJZS_ATTESTER_KEY: string; BASE_RPC_URL?: string };
 
 function checkVerdictFields(v: VerdictAttestation): void {
@@ -78,13 +80,14 @@ export function encodeVerdictV3(v: VerdictAttestation): Hex {
   if (!Number.isInteger(v.tally.unknownCount) || v.tally.unknownCount < 0 || v.tally.unknownCount > 255) throw new Error("unknownCount must be int 0-255");
   if (v.policyHash !== undefined && !/^0x[0-9a-fA-F]{64}$/.test(v.policyHash)) throw new Error("policyHash must be 0x + 64 hex");
   if (v.sourcesHash !== undefined && !/^0x[0-9a-fA-F]{64}$/.test(v.sourcesHash)) throw new Error("sourcesHash must be 0x + 64 hex");
+  if (v.settlementCheckHash !== undefined && !/^0x[0-9a-fA-F]{64}$/.test(v.settlementCheckHash)) throw new Error("settlementCheckHash must be 0x + 64 hex");
   return encodeAbiParameters(VERDICT_PARAMS_V3, [
-    v.intentHash, v.verdict, v.riskScore, v.flags, v.rulesetVersion, v.tally.unknownCount, v.tally.bounded, v.tally.thesisPresent, v.policyHash ?? ZERO32, v.sourcesHash ?? ZERO32,
+    v.intentHash, v.verdict, v.riskScore, v.flags, v.rulesetVersion, v.tally.unknownCount, v.tally.bounded, v.tally.thesisPresent, v.policyHash ?? ZERO32, v.sourcesHash ?? ZERO32, v.settlementCheckHash ?? ZERO32,
   ]);
 }
 export function decodeVerdictV3(data: Hex) {
-  const [intentHash, verdict, riskScore, flags, rulesetVersion, unknownCount, bounded, thesisPresent, policyHash, sourcesHash] = decodeAbiParameters(VERDICT_PARAMS_V3, data);
-  return { intentHash, verdict: verdict as Verdict, riskScore, flags: [...flags], rulesetVersion, tally: { unknownCount, bounded, thesisPresent }, policyHash, sourcesHash };
+  const [intentHash, verdict, riskScore, flags, rulesetVersion, unknownCount, bounded, thesisPresent, policyHash, sourcesHash, settlementCheckHash] = decodeAbiParameters(VERDICT_PARAMS_V3, data);
+  return { intentHash, verdict: verdict as Verdict, riskScore, flags: [...flags], rulesetVersion, tally: { unknownCount, bounded, thesisPresent }, policyHash, sourcesHash, settlementCheckHash };
 }
 /** v3 when a resolver is configured (and the tally is present), else v2. Exported for the tests. */
 export function encodeForSchema(v: VerdictAttestation, resolver?: string): { schema: Hex; data: Hex; version: 2 | 3 } {

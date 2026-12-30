@@ -134,7 +134,7 @@ export function createEngineAdapter(
     const text = renderIntentText(intent)
     // DJZS-SRC-v0.2 and DJZS-SET-v0.2 run beside extraction, not after it, and are attached only to an in-scope
     // result. Neither is SCORED: they never reach the engine, verdict_hash or the certificate. The attestation never
-    // states either result; under schema v3 it carries a hash of the sources block (source-check.ts, sourcesHash).
+    // states either result; under schema v3 it carries a hash of each block (advisory-hash.ts), as a record.
     // They LEAD the result: a reader sees what the sources and the market's rules say before the verdict.
     const sources = startSourceCheck(env, text)
     const settlement: Promise<SettlementBlock> | null = options.settlementCheck === false ? null : startSettlementCheck(env, text)

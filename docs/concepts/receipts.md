@@ -31,10 +31,10 @@ re-derives the verdict from the attested tally and refuses an attestation it con
 tests are in the repo and run in CI, but production has no resolver address configured
 (`EAS_RESOLVER_ADDRESS` is unset in `djzs-trust-mcp/wrangler.toml`), so receipts attest under v2.
 
-v3 also records a hash of the receipt's source check (`sourcesHash`). v2 does not, so on today's receipts
-[djzs.ai/verify](https://djzs.ai/verify) says the public record does not cover the source check. Under v3 it
-recomputes the hash and tells you if that part was edited or left out. See
-[Advisory checks](advisory-checks.md).
+v3 also records a hash of each advisory check on the receipt (`sourcesHash`, `settlementCheckHash`). v2 does
+not, so on today's receipts [djzs.ai/verify](https://djzs.ai/verify) says the public record does not cover
+them. Under v3 it recomputes both hashes and tells you if either check was edited or left out. See
+[Advisory checks](advisory-checks.md#on-the-public-record).
 
 ## The two binding keys
 
