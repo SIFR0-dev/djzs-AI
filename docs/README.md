@@ -40,14 +40,15 @@ Live:
 * The free check, in the browser and over HTTP (`djzs-trust-mcp/src/try-route.ts`).
 * `verify_pm_trade` and `verify_perp_trade` over MCP (x402) and over HTTP (x402 or MPP), 2.00 USDC per check on Base mainnet (`djzs-trust-mcp/src/index.ts`, `djzs-trust-mcp/src/http-x402-bazaar.v2.ts`).
 * Prediction-market ruleset `DJZS-PM-v1.0`: 4 of 4 codes live. Perp and spot ruleset `DJZS-LF-v1.3`: 4 of its 11 codes live (S01, E01, I01, X01). See [Rulesets](concepts/rulesets.md).
+* Two checks beside the verdict, never scored: whether the pages you link (up to three) say what you quote and, for a prediction market, whether it is still open and settles on the terms you state. See [Advisory checks](concepts/advisory-checks.md).
 * Receipts: a paid HTTP check attests on EAS under schema v2. A paid MCP check anchors a certificate on Irys mainnet and, given `agent_address`, writes the agent's on-chain trust score. Both writes fail open: a failed write is reported in the response and never changes the verdict.
 
 Not yet:
 
 * Schema v3, where a resolver contract re-derives the verdict on chain, is built and tested but not deployed. Every DJZS attestation on Base so far uses the v2 schema `0x5ef67e2b8c617635431401d2872b2a6f79eeba54a8e19fd5ecd45aceda2a2030`.
 * Whether verdicts predict outcomes is not known. The pre-registered study has 9 of the 100 graded records it needs for a first read. See [What is measured](measured.md).
-* The check reads reasoning only. It does not check that a price is live, that a market is still open, or that a source says what you quote.
+* The verdict reads reasoning only: neither of those two checks can change it. Nothing here checks that a quoted price is live or that your facts are true.
 
 ***
 
-_Verified 2026-11-20 against commit `1cc11f9` (worker version `c6a886c1`), by probing the live endpoints and by reading attestations on Base. Where these pages and the code disagree, the code wins._
+_Verified 2026-11-20 against commit `1cc11f9` (worker version `c6a886c1`), by probing the live endpoints and by reading attestations on Base. The two unscored checks were added to this page on 2026-12-30. Where these pages and the code disagree, the code wins._

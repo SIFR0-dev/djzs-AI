@@ -395,6 +395,25 @@ reset(); net.txReceipts.clear()
 const x03 = await recompute(SAMPLE)
 check("X03 unknown transaction: WAIT (NOT FOUND), never PASS", x03.state === "wait" && row(x03, "The payment")?.chip === "NOT FOUND", `${x03.state} ${JSON.stringify(x03.rows)}`)
 
+// X03b-d the nodes. The page believes the first one that answers, so which it asks, and in what order, is part of what it proves.
+// The stub above still answers for the two hosts dropped on 2026-12-30 (llamarpc.com went dark, 1rpc.io forgets old payments): if the
+// page ever asked one again, the receipt would read MATCH here with both real nodes down.
+{
+  const NODES = ["mainnet.base.org", "base-rpc.publicnode.com"], stub = globalThis.fetch
+  const withDown = async (down) => {
+    const asked = []
+    globalThis.fetch = async (url, init) => { const h = new URL(String(url)).host; if (RPC_HOSTS.includes(h)) { asked.push(h); if (down.includes(h)) throw new TypeError("Failed to fetch") } return stub(url, init) }
+    reset()
+    try { return { r: await recompute(SAMPLE), asked: [...new Set(asked)] } } finally { globalThis.fetch = stub }
+  }
+  const up = await withDown([])
+  check("X03b Base's own node is asked first, and when it answers no other node is asked", up.r.stamp === "MATCH" && up.asked.join() === NODES[0], `${up.r.stamp} ${up.asked}`)
+  const one = await withDown([NODES[0]])
+  check("X03c with it down, PublicNode answers and the receipt still reads MATCH; the page names the node it used", one.r.stamp === "MATCH" && one.asked.join() === NODES.join() && one.r.ledger.includes("node base-rpc.publicnode.com"), `${one.r.stamp} ${one.asked}`)
+  const none = await withDown(NODES)
+  check("X03d with both down: UNPROVEN, 'Could not reach Base', and nobody else is asked", none.r.stamp === "UNPROVEN" && none.r.title === "Could not reach Base" && none.asked.join() === NODES.join(), `${none.r.stamp} ${none.r.title} ${none.asked}`)
+}
+
 // X04 each way the settlement can contradict the receipt reads FAIL
 const goodRc = settlementReceipt(SAMPLE.payment_response.payer, SAMPLE.pay_to, 2_000_000)
 const settleCases = [
