@@ -10,8 +10,10 @@
  *   - what the engine emits as its tally, once attested, is what the resolver derives the same
  *     verdict from (simulated here with the TypeScript rule, proven on chain in
  *     test/DJZSVerdictResolver.test.cjs);
- *   - policyHash, the reserved last field, defaults to ZERO32, round-trips, refuses a malformed
- *     value, and never changes what the rule derives.
+ *   - policyHash, reserved, defaults to ZERO32, round-trips, refuses a malformed
+ *     value, and never changes what the rule derives;
+ *   - sourcesHash, the last field, does the same, and commits to every field of the source check the
+ *     receipt shows, in any key order, whichever page reader produced it.
  *
  * Run: npx tsx test/attest-v3.test.mjs
  */
@@ -22,6 +24,7 @@ import {
   isAddress, schemaUIDFor, schemaUIDv3,
 } from "../src/attest-worker.ts"
 import { EAS_SCHEMA } from "../src/djzs-intent.ts"
+import { runSourceCheck, sourcesHash } from "../src/source-check.ts"
 import { runDeterministicAudit } from "../../server/engine-v2/deterministic-engine.ts"
 import { verdictFromTally } from "../../server/engine-v2/verdict-rule.ts"
 
@@ -98,7 +101,7 @@ check(16, "a PASS attested over a FAIL tally is what the resolver refuses", deri
 // 7. policyHash: reserved, recorded, never scored
 const ZERO = "0x" + "0".repeat(64)
 const POLICY = keccak256(new TextEncoder().encode("operator policy v1"))
-check(17, "v3 schema ends with the reserved policyHash field", EAS_SCHEMA_V3.endsWith(",bytes32 policyHash"))
+check(17, "v3 schema ends with the two recorded, unscored hashes", EAS_SCHEMA_V3.endsWith(",bytes32 policyHash,bytes32 sourcesHash"))
 check(18, "no policy given: policyHash is ZERO32", decodeVerdictV3(encodeVerdictV3(withTally)).policyHash === ZERO)
 check(19, "a policy hash round-trips", decodeVerdictV3(encodeVerdictV3({ ...withTally, policyHash: POLICY })).policyHash === POLICY)
 threw = false
@@ -111,6 +114,31 @@ const withoutP = verdictFromTally({ ruleset: noP.rulesetVersion, codes: noP.flag
 check(21, "the policy hash never changes the derived verdict or risk", withP.verdict === withoutP.verdict && withP.risk_score === withoutP.risk_score)
 const v2p = encodeForSchema({ ...withTally, policyHash: POLICY })
 check(22, "under v2 (no resolver) the policy hash is not attested and the payload is unchanged", v2p.version === 2 && v2p.data === encodeVerdict(base))
+
+// 8. sourcesHash: the source check on the receipt, committed to, never scored
+const PAGE = { ok: true, pageStatus: 200, markdown: "| 23 Dec 2026 | 20.5 | 20.5 | fund flow, US$m, daily total", highlights: "| 23 Dec 2026 | 20.5 | 20.5 | fund flow, US$m, daily total", fetchedAt: "2026-12-25T04:04:49.625Z" }
+const block = await runSourceCheck("The fund took in $20.5M on the day, per https://flows.example.com/zec/.", async () => PAGE)
+const wire = JSON.parse(JSON.stringify(block)) // what a receipt holder has
+const H = sourcesHash(block)
+check(23, "a real source-check block hashes to 0x + 64 hex", block.status === "checked" && /^0x[0-9a-f]{64}$/.test(H))
+check(24, "the holder's copy, parsed from the response, hashes the same", sourcesHash(wire) === H)
+const reversed = (v) => Array.isArray(v) ? v.map(reversed) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).reverse().map((k) => [k, reversed(v[k])])) : v
+check(25, "key order does not matter", JSON.stringify(reversed(wire)) !== JSON.stringify(wire) && sourcesHash(reversed(wire)) === H)
+const paths = []
+;(function walk(v, p) { if (v && typeof v === "object") for (const k of Object.keys(v)) walk(v[k], [...p, k]); else paths.push(p) })(wire, [])
+const missed = paths.filter((p) => { const c = structuredClone(wire); let o = c; for (const k of p.slice(0, -1)) o = o[k]; const k = p[p.length - 1]; o[k] = typeof o[k] === "number" ? o[k] + 1 : typeof o[k] === "boolean" ? !o[k] : `${o[k]}x`; return sourcesHash(c) === H })
+check(26, `changing any one of the block's ${paths.length} values changes the hash`, paths.length >= 15 && missed.length === 0)
+check(27, "the page reader's name is covered like any other field, so a different reader needs no schema change", sourcesHash({ ...wire, provider: "another-reader" }) !== H && /^0x[0-9a-f]{64}$/.test(sourcesHash({ ...wire, provider: "another-reader" })))
+check(28, "no source check given: sourcesHash is ZERO32", decodeVerdictV3(encodeVerdictV3(withTally)).sourcesHash === ZERO)
+const ds = decodeVerdictV3(encodeVerdictV3({ ...withTally, policyHash: POLICY, sourcesHash: H }))
+check(29, "it round-trips beside the policy hash, neither mistaken for the other", ds.sourcesHash === H && ds.policyHash === POLICY)
+threw = false
+try { encodeVerdictV3({ ...withTally, sourcesHash: "0x1234" }) } catch { threw = true }
+check(30, "a malformed source hash is refused, never attested", threw)
+const withS = verdictFromTally({ ruleset: ds.rulesetVersion, codes: ds.flags, unknown_count: ds.tally.unknownCount, bounded: ds.tally.bounded, thesis_present: ds.tally.thesisPresent })
+check(31, "the source hash never changes the derived verdict or risk", withS.verdict === withoutP.verdict && withS.risk_score === withoutP.risk_score)
+const v2s = encodeForSchema({ ...withTally, sourcesHash: H })
+check(32, "under v2 (no resolver) the source hash is not attested and the payload is unchanged", v2s.version === 2 && v2s.data === encodeVerdict(base))
 
 console.log(`\n${pass} passed, ${failures.length} failed`)
 if (failures.length) { console.error("FAIL:\n  " + failures.join("\n  ")); process.exit(1) }

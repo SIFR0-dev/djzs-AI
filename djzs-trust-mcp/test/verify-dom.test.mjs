@@ -35,8 +35,13 @@
  *
  * The viem under test is the file the page loads, /assets/vendor/viem-*.js, not the package it is built from.
  *
- * Known limits, stated so the check count is not read as more than it is: the dormant v3 / resolver branch
- * (DJZS_RESOLVER is empty) is not exercised; and a Clear / Load / edit made while a run is in flight does
+ *   - schema v3 (section 7), on a copy of the page with DJZS_RESOLVER filled in by the test and nothing else changed:
+ *     attestations encoded by the Worker's own encodeVerdictV3, the source check hashed by its own sourcesHash. An
+ *     untouched source check reads PROVEN; any one value of it edited reads MISMATCH; removed reads LEFT OUT; and under
+ *     v2 the page says the record does not cover it and changes nothing else.
+ *
+ * Known limits, stated so the check count is not read as more than it is: the shipped page has DJZS_RESOLVER empty, so the
+ * v3 branch is exercised on that copy, never against a deployed resolver; and a Clear / Load / edit made while a run is in flight does
  * not cancel that run (pre-existing, not part of this hotfix).
  *
  * A DOM shim is not a browser. The same cases were also run in headless Chromium against this page, and the
@@ -50,6 +55,8 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { Miniflare } from "miniflare"
 import { encodeAbiParameters, encodeFunctionResult, parseAbi } from "viem"
+import { encodeVerdictV3, schemaUIDv3 } from "../src/attest-worker.ts"
+import { runSourceCheck, sourcesHash } from "../src/source-check.ts"
 
 let n = 0
 const failures = []
@@ -84,7 +91,7 @@ const EAS_ABI = parseAbi(["function getAttestation(bytes32 uid) view returns ((b
 const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
 const XFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 const RPC_HOSTS = ["base.llamarpc.com", "base-rpc.publicnode.com", "mainnet.base.org", "1rpc.io"]
-const net = { attestations: new Map(), txReceipts: new Map(), rpcError: null, onlyMethod: null, irysError: null, irysSigner: null, gate: null, unexpected: [] }
+const net = { attestations: new Map(), txReceipts: new Map(), rpcError: null, onlyMethod: null, irysError: null, irysSigner: null, gate: null, resolver: null, unexpected: [] }
 const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } })
 const pad = (a) => "0x" + "0".repeat(24) + a.slice(2).toLowerCase()
 globalThis.fetch = async (url, init) => {
@@ -94,6 +101,7 @@ globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init?.body ?? "{}")
     if (net.rpcError && (!net.onlyMethod || net.onlyMethod === body.method)) return json({ jsonrpc: "2.0", id: body.id, error: { message: net.rpcError } })
     if (body.method === "eth_getTransactionReceipt") return json({ jsonrpc: "2.0", id: body.id, result: net.txReceipts.get(String(body.params[0]).toLowerCase()) ?? null })
+    if (body.method === "eth_call" && net.resolver && String(body.params[0].to).toLowerCase() === net.resolver.address) return json({ jsonrpc: "2.0", id: body.id, result: net.resolver.answer })
     if (body.method === "eth_call") {
       const uid = "0x" + body.params[0].data.slice(10, 74)
       const a = net.attestations.get(uid.toLowerCase())
@@ -575,6 +583,87 @@ reset()
   reset()
   const odd = await recompute({ ...SAMPLE, eas_uid: undefined, verdict: "<b>PASS</b>" })
   check("X22f a verdict that is not PASS, WAIT or FAIL is never echoed on the thesis line", odd.state !== "pass" && line.hidden === true)
+}
+// ── 7. schema v3: the source check on the receipt against the hash on the public record ──
+console.log("7. schema v3: the source check is compared with the hash the gate attested")
+{
+  const RESOLVER = "0x" + "5c".repeat(20)
+  const patchedV3 = patched.replace('const DJZS_RESOLVER="";', `const DJZS_RESOLVER="${RESOLVER}";`)
+  check("the v3 copy differs from the shipped page only in DJZS_RESOLVER, which the shipped page leaves empty", patchedV3 !== patched && patchedV3.length === patched.length + RESOLVER.length)
+  const dir5 = mkdtempSync(path.join(tmpdir(), "verify-dom-v3-"))
+  writeFileSync(path.join(dir5, "page.mjs"), patchedV3 + "\nexport { render, setV, esc, safeHref };\n")
+  await import(pathToFileURL(path.join(dir5, "page.mjs")).href + "?v3")
+  rmSync(dir5, { recursive: true, force: true })
+
+  const FLOW = "| 23 Dec 2026 | 20.5 | 20.5 | fund flow, US$m, daily total"
+  const block = JSON.parse(JSON.stringify(await runSourceCheck("The fund took in $20.5M on the day, per https://flows.example.com/zec/.", async () => ({ ok: true, pageStatus: 200, markdown: FLOW, highlights: FLOW, fetchedAt: "2026-12-25T04:04:49.625Z" }))))
+  const ZERO = "0x" + "00".repeat(32), V3_UID = "0x" + "c3".repeat(32)
+  const answer = encodeFunctionResult({ abi: parseAbi(["function check(bytes data) view returns (bool ok, uint16 riskScore, uint8 verdictCode, bytes32 intentHash)"]), functionName: "check", result: [true, 0, 1, IH] })
+  const attestV3 = (hash, over = {}) => { reset(); net.resolver = { address: RESOLVER, answer }
+    net.attestations.set(V3_UID, { ...attestation(V3_UID, encodeVerdictV3({ intentHash: IH, verdict: "PASS", riskScore: 0, flags: [], rulesetVersion: "DJZS-PM-v1.0", agent: "0x46448Ea69912Aa8E2191dde67839A4987D269d17", tally: { unknownCount: 0, bounded: true, thesisPresent: true }, ...(hash === ZERO ? {} : { sourcesHash: hash }) })), schema: schemaUIDv3(RESOLVER), ...over }) }
+  const v3Receipt = (sources) => ({ ...(sources === undefined ? {} : { sources }), ...SAMPLE, eas_uid: V3_UID, eas_schema: schemaUIDv3(RESOLVER) })
+  const src = (r) => row(r, "The source check")
+  const H = sourcesHash(block)
+
+  attestV3(H)
+  const good = await recompute(v3Receipt(block))
+  check("X23a untouched: MATCH; the record, the rule on Base and the source check all hold", good.state === "pass" && row(good, "The public record")?.chip === "PROVEN" && row(good, "The verdict rule on Base")?.chip === "DERIVED" && src(good)?.chip === "PROVEN", `${good.state} ${JSON.stringify(good.rows)}`)
+  check("X23b the record's own hash is shown to the reader", good.ledger.includes(H))
+
+  const leafPaths = []
+  ;(function walk(v, p) { if (v && typeof v === "object") for (const k of Object.keys(v)) walk(v[k], [...p, k]); else leafPaths.push(p) })(block, [])
+  const survived = []
+  for (const p of leafPaths) {
+    const c = structuredClone(block); let o = c; for (const k of p.slice(0, -1)) o = o[k]
+    const k = p[p.length - 1]; o[k] = typeof o[k] === "number" ? o[k] + 1 : typeof o[k] === "boolean" ? !o[k] : `${o[k]}x`
+    attestV3(H)
+    const r = await recompute(v3Receipt(c))
+    if (!(r.state === "fail" && r.stamp === "MISMATCH" && src(r)?.chip === "MISMATCH")) survived.push(`${p.join(".")}: ${r.stamp} ${src(r)?.chip}`)
+  }
+  check(`X23c any one of the source check's ${leafPaths.length} values edited: MISMATCH, never MATCH`, leafPaths.length >= 15 && survived.length === 0, survived.join(" | "))
+  attestV3(H)
+  const smuggled = await recompute(JSON.stringify(v3Receipt(block)).replace('"sources":{', '"sources":{"__proto__":{"status":"supported"},'))
+  check("X23d a __proto__ key slipped into the block: MISMATCH", src(smuggled)?.chip === "MISMATCH" && smuggled.state === "fail", JSON.stringify(smuggled.rows))
+
+  const flip = (v) => Array.isArray(v) ? v.map(flip) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).reverse().map((k) => [k, flip(v[k])])) : v
+  attestV3(H)
+  const reordered = await recompute(JSON.stringify(v3Receipt(flip(block)), null, 4)) // the block only: the older thesis hash reads nested intent fields in the order they came
+  check("X23e the same block with its keys in another order and other spacing still holds", reordered.state === "pass" && src(reordered)?.chip === "PROVEN", JSON.stringify(reordered.rows))
+
+  const otherReader = { ...block, provider: "another-reader" }
+  attestV3(sourcesHash(otherReader))
+  const swapped = await recompute(v3Receipt(otherReader))
+  check("X23f a receipt whose pages were read by another service verifies the same way", swapped.state === "pass" && src(swapped)?.chip === "PROVEN", JSON.stringify(swapped.rows))
+
+  attestV3(H)
+  const cut = await recompute(v3Receipt(undefined))
+  check("X23g the source check removed: LEFT OUT (WAIT), and the note at the top says so; payment, thesis and verdict still hold", src(cut)?.chip === "LEFT OUT" && src(cut)?.r === "wait" && cut.state === "pass" && /One thing is missing from this copy/.test(cut.vnote), `${cut.state} ${cut.vnote.slice(0, 200)}`)
+  attestV3(ZERO)
+  const added = await recompute(v3Receipt(block))
+  check("X23h a source check added to a receipt whose record has none: NOT RECORDED, MISMATCH", src(added)?.chip === "NOT RECORDED" && added.state === "fail", JSON.stringify(added.rows))
+  attestV3(ZERO)
+  const neither = await recompute(v3Receipt(undefined))
+  check("X23i none on the record and none on the receipt: MATCH, and no row about it", neither.state === "pass" && !src(neither), JSON.stringify(neither.rows))
+  attestV3(H, { attester: "0x" + "99".repeat(20) })
+  const stranger = await recompute(v3Receipt(block))
+  check("X23j a matching hash attested by somebody else proves nothing: the receipt fails and the source check is not PROVEN", stranger.state === "fail" && src(stranger)?.chip === "NOT COVERED", JSON.stringify(stranger.rows))
+
+  reset(); net.resolver = null
+  const v2Shown = await recompute({ sources: block, ...SAMPLE })
+  check("X23k schema v2: MATCH as before, with one gray line saying the record does not cover the source check", v2Shown.state === "pass" && src(v2Shown)?.chip === "NOT COVERED" && src(v2Shown)?.r === "idle" && !/One thing is missing/.test(v2Shown.vnote), JSON.stringify(v2Shown.rows))
+  reset()
+  const v2Plain = await recompute(SAMPLE)
+  check("X23l schema v2 with no source check on the receipt: no such line", v2Plain.state === "pass" && !src(v2Plain))
+
+  const hostile = structuredClone(block); hostile.status = PAYLOAD; hostile.checks[0].span = PAYLOAD
+  let dirty = []
+  for (const [label, hash, sources] of [["v3 mismatch", H, hostile], ["v3 match", sourcesHash(hostile), hostile], ["a string for a block", H, PAYLOAD]]) {
+    attestV3(hash)
+    const r = await recompute(v3Receipt(sources)), st = await structure(r.ledger)
+    if (st.problems.length) dirty.push(`${label}: ${st.problems.join("; ")}`)
+  }
+  check("X23m markup inside the source check never becomes markup on the page", dirty.length === 0, dirty.join(" | "))
+  net.resolver = null
 }
 check("every network call carries a time limit, so a silent node cannot hang the page", (script.match(/await fetch\(/g) ?? []).length === (script.match(/signal:AbortSignal\.timeout\(NET_MS\)/g) ?? []).length)
 

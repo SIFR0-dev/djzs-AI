@@ -47,6 +47,7 @@ import type { PaymentRequirements } from "@x402/core/types";
 import type { FacilitatorConfig } from "@x402/core/http";
 
 import { intentHash, attestVerdict, schemaUIDFor } from "./attest-worker";
+import { sourcesHash } from "./source-check";
 import { toDJZSIntent, type IntentRoute, type PmIntentLike, type PerpIntentLike } from "./djzs-intent";
 import { logFault, reasonCode, addressOnly, hash32Only, type Fault } from "./safe-error";
 
@@ -96,7 +97,7 @@ export interface VerdictResult {
   eas_schema?: string;
   eas_error?: string;          // a fixed code ("attester_not_configured" | "attestation_failed"), never raw error text; verdict still valid
   pol_certificate?: unknown;
-  /** DJZS-SRC-v0.2 source check: non-scoring, never enters the verdict, its hash or the attestation. */
+  /** DJZS-SRC-v0.2 source check: non-scoring, never enters the verdict or its hash. A v3 attestation carries a hash of it. */
   sources?: unknown;
   /** DJZS-SET-v0.2 settlement check: the thesis's settlement dates and figures against the venue's rules. Non-scoring. */
   settlement_check?: unknown;
@@ -832,6 +833,9 @@ async function run(
             // v3 (DJZS-VR-v1.0): the rest of the tally, so the resolver can derive the verdict itself.
             // Used only when the Worker is configured with the v3 resolver; v2 ignores it.
             ...(result.tally ? { tally: { unknownCount: result.tally.unknown_count, bounded: result.tally.bounded, thesisPresent: result.tally.thesis_present } } : {}),
+            // v3 only, recorded and never scored: a hash of the source check this very response shows, so an edited
+            // copy of the receipt no longer matches the public record. v2 ignores it.
+            ...(result.sources ? { sourcesHash: sourcesHash(result.sources) } : {}),
           },
           env.EAS_RESOLVER_ADDRESS,
         );

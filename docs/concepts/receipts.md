@@ -31,6 +31,11 @@ re-derives the verdict from the attested tally and refuses an attestation it con
 tests are in the repo and run in CI, but production has no resolver address configured
 (`EAS_RESOLVER_ADDRESS` is unset in `djzs-trust-mcp/wrangler.toml`), so receipts attest under v2.
 
+v3 also records a hash of the receipt's source check (`sourcesHash`). v2 does not, so on today's receipts
+[djzs.ai/verify](https://djzs.ai/verify) says the public record does not cover the source check. Under v3 it
+recomputes the hash and tells you if that part was edited or left out. See
+[Advisory checks](advisory-checks.md).
+
 ## The two binding keys
 
 **`intent_hash`** is what the attestation binds. It is an EIP-712 typed-data hash anyone can recompute:

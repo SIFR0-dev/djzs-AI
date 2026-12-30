@@ -44,6 +44,7 @@ import * as attestWorker from "../src/attest-worker"
 import { intentHash } from "../src/attest-worker"
 import { toDJZSIntent } from "../src/djzs-intent"
 import { FAULTS } from "../src/safe-error"
+import { sourcesHash } from "../src/source-check"
 
 // ── tiny check harness: collect every failure, exit non-zero at the end ──────────────
 let checks = 0
@@ -379,6 +380,30 @@ async function main(): Promise<void> {
       check("PM_RESOURCE: route pm with ruleset DJZS-PM-v1.0", PM_RESOURCE.route === "pm" && PM_RESOURCE.rulesetVersion === "DJZS-PM-v1.0", `${PM_RESOURCE.route} ${PM_RESOURCE.rulesetVersion}`)
       check("PERP_RESOURCE: route perp with ruleset DJZS-LF-v1.3, which starts DJZS-LF- (the prefix the verify page maps by)", PERP_RESOURCE.route === "perp" && PERP_RESOURCE.rulesetVersion === "DJZS-LF-v1.3" && PERP_RESOURCE.rulesetVersion.startsWith("DJZS-LF-"), `${PERP_RESOURCE.route} ${PERP_RESOURCE.rulesetVersion}`)
       check("no PM ruleset carries the DJZS-LF- prefix", !PM_RESOURCE.rulesetVersion.startsWith("DJZS-LF-"))
+    }
+
+    // ── 1b3. the attestation is handed a hash of the source check the SAME response shows ─────────────────
+    console.log("1b3. the source check: what is attested is a hash of what the payer receives; the verdict is untouched by it")
+    {
+      const sources = (status: string, provider = "firecrawl") => ({
+        contract: "DJZS-SRC-v0.2", scored: false, status: "checked", provider,
+        checks: [{ url: "https://flows.example.com/zec/", status, claim: "The fund took in $20.5M.", source_sha256: "0x" + "12".repeat(32), reason: undefined }],
+      })
+      const issue = async (audit: VerdictResult, spec = PM_RESOURCE, intent: unknown = PM_INTENT, header = hdrPm) => {
+        const att = stubAttester("ok")
+        const o = await paid({ env: envKey, spec, intent, engine: stubEngine({ audit: async () => audit }), attest: att.fn, header })
+        return { o, attested: (att.calls[0] as unknown as { sourcesHash?: string }) ?? {}, n: att.calls.length }
+      }
+      const found = await issue({ ...VERDICT_FAIL, sources: sources("supported") })
+      check("PM route: 200, attested once, and the attested hash is the hash of the `sources` block in the response body", found.o.status === 200 && found.n === 1 && !!found.attested.sourcesHash && found.attested.sourcesHash === sourcesHash(found.o.body.sources), String(found.attested.sourcesHash))
+      const perp = await issue({ ...VERDICT_FAIL, sources: sources("supported") }, PERP_RESOURCE, PERP_INTENT, hdrPerp)
+      check("perp route: the same", perp.o.status === 200 && perp.attested.sourcesHash === sourcesHash(perp.o.body.sources))
+      const missing = await issue({ ...VERDICT_FAIL, sources: sources("figure_not_in_source") })
+      check("a different source result attests a different hash and leaves verdict, risk, flags and verdict_hash as they were", missing.attested.sourcesHash !== found.attested.sourcesHash && (["verdict", "risk_score", "flags", "verdict_hash"] as const).every((k) => JSON.stringify(missing.o.body[k]) === JSON.stringify(found.o.body[k])))
+      const other = await issue({ ...VERDICT_FAIL, sources: sources("supported", "another-reader") })
+      check("a block from another page reader is attested the same way", other.attested.sourcesHash === sourcesHash(other.o.body.sources) && other.attested.sourcesHash !== found.attested.sourcesHash)
+      const none = await issue(VERDICT_FAIL)
+      check("no source check on the result: none is attested (the encoder writes zero) and none is shown", none.n === 1 && none.attested.sourcesHash === undefined && none.o.body.sources === undefined)
     }
 
     // ── 1c. A MISSING OR EMPTY market, side or thesis is refused by a NAMED error, uncharged (ruled 2026-10-21) ──────

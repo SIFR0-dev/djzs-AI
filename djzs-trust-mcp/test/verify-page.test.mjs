@@ -20,14 +20,18 @@
  *     record, so its settlement tx and payer are not, and they are NOT checked. A git grep guard fails if
  *     such a receipt is ever added, and asks for the check to be upgraded;
  *   - the page's EIP-712 domain, types and field decoding equal the Worker's;
- *   - run() reads the attestation BEFORE it computes the binding and passes it the route.
+ *   - run() reads the attestation BEFORE it computes the binding and passes it the route;
+ *   - the page's v3 schema text is the Worker's, character for character, its FIELDS_V3 decode what the Worker
+ *     encodes, and its sourcesHash (between BEGIN and END sources-hash) is the gate's, over a corpus of blocks.
  *
  * Run from djzs-trust-mcp/:   npx tsx test/verify-page.test.mjs
  */
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { decodeAbiParameters, hashTypedData, keccak256 } from "viem"
+import { EAS_SCHEMA_V3, encodeVerdictV3 } from "../src/attest-worker.ts"
 import { DJZS_DOMAIN, DJZS_TYPES, IntentUnbindableError, ZERO32, intentHash, toDJZSIntent } from "../src/djzs-intent.ts"
+import { runSourceCheck, sourcesHash } from "../src/source-check.ts"
 
 let n = 0
 const failures = []
@@ -187,6 +191,34 @@ check("the route comes from routeFor(the attested ruleset, else the receipt's de
 check("step 3 reuses the one read (the getAttestation call is encoded once)", script.split('encodeFunctionData({abi:EAS_ABI,functionName:"getAttestation"').length - 1 === 1)
 check("no body-shape classifier is left in the page", !/typeof \w+\.instrument==="string"&&typeof \w+\.market!=="string"/.test(script) && !/isPerpIntent/.test(script))
 check("the binding evidence line names the mapping and where the ruleset came from", script.includes("mapping     ${route===") && script.includes("from ${rulesetFrom}"))
+
+// ── 7. schema v3 and the source-check hash ──────────────────────────────────────────
+console.log("7. schema v3: the page's text, field list and source-check hash are the gate's")
+check("SCHEMA_V3_TEXT equals the Worker's EAS_SCHEMA_V3 (a drift would make every v3 receipt read as not ours)", (/^const SCHEMA_V3_TEXT="([^"]+)";$/m.exec(script)?.[1] ?? "") === EAS_SCHEMA_V3)
+const SB = "// BEGIN sources-hash", SE = "// END sources-hash"
+check("the sources-hash block is delimited exactly once", script.split(SB).length === 2 && script.split(SE).length === 2)
+const pageSources = new Function("sha256hex", `${script.slice(script.indexOf(SB), script.indexOf(SE))}\nreturn { canonical, sourcesHash }`)(
+  new Function("crypto", "TextEncoder", `${/^async function sha256hex\(s\)\{.*\}$/m.exec(script)?.[0] ?? ""}\nreturn sha256hex`)(crypto, TextEncoder))
+const TEXT = 'Fund flow for 23 Dec: 20.5, "quoted" \\ back\u2028slash, na\u00efve \ud83d\udcc8 figure'
+const okPage = { ok: true, pageStatus: 200, markdown: TEXT, highlights: TEXT, fetchedAt: "2026-12-25T04:04:49.625Z", finalUrl: "https://flows.example.com/zec/?a=1&b=2", servedBy: "x-com" }
+const THESIS = "The fund took in 20.5 on 23 Dec per https://flows.example.com/zec/."
+const blocks = [
+  await runSourceCheck(THESIS, async () => okPage),
+  await runSourceCheck("It took in 99.9 per https://flows.example.com/zec/.", async () => okPage),
+  await runSourceCheck(THESIS, async () => ({ ok: false, pageStatus: 429, markdown: "", highlights: "", reason: "fetch_failed" })),
+  await runSourceCheck(THESIS, null),
+  await runSourceCheck("No link in this thesis at all.", async () => okPage),
+  await runSourceCheck("A https://a.example.com/1 B https://b.example.com/2 C https://c.example.com/3 D https://d.example.com/4", async () => okPage),
+]
+check("the corpus covers checked, unreachable, not configured, no citations and past the cap", new Set(blocks.map((b) => b.status)).size >= 3 && blocks.some((b) => b.checks.some((c) => c.status === "unreachable")) && blocks.some((b) => b.checks.some((c) => c.reason === "over_cap")))
+const more = [...blocks, { ...blocks[0], provider: "another-reader" }, {}, [], { a: null, b: [1, -0, 1e21, 0.1, "x"], "10": 1, "9": 2 }, "text", 7, true]
+const hashes = await Promise.all(more.map(async (b) => [await pageSources.sourcesHash(JSON.parse(JSON.stringify(b))), sourcesHash(b)]))
+check(`the page hashes ${more.length} blocks exactly as the gate does`, hashes.every(([p, g]) => p === g), JSON.stringify(hashes.map(([p, g]) => p === g)))
+const smuggled = JSON.parse(JSON.stringify(blocks[0]).replace("{", '{"__proto__":{"status":"supported"},'))
+check("a __proto__ key slipped into the block is hashed like any other, not skipped", (await pageSources.sourcesHash(smuggled)) !== sourcesHash(blocks[0]))
+const S = sourcesHash(blocks[0])
+const decoded = decodeAbiParameters(page.FIELDS_V3, encodeVerdictV3({ intentHash: GOLDEN_HASH, verdict: "PASS", riskScore: 0, flags: [], rulesetVersion: "DJZS-PM-v1.0", agent: "0x" + "22".repeat(20), tally: { unknownCount: 0, bounded: true, thesisPresent: true }, sourcesHash: S }))
+check("FIELDS_V3 decodes the Worker's v3 payload: ten fields, the policy hash then the source hash", decoded.length === 10 && decoded[8] === ZERO32 && decoded[9] === S)
 
 if (failures.length) {
   console.error(`\nVERIFY-PAGE: FAIL (${failures.length} of ${n} checks failed)`)

@@ -3,14 +3,15 @@ const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
 const SCHEMA_V3 =
-  "bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash";
-const TYPES = ["bytes32", "string", "uint8", "string[]", "string", "uint8", "bool", "bool", "bytes32"];
+  "bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash,bytes32 sourcesHash";
+const TYPES = ["bytes32", "string", "uint8", "string[]", "string", "uint8", "bool", "bool", "bytes32", "bytes32"];
 const coder = ethers.AbiCoder.defaultAbiCoder();
 const INTENT = ethers.keccak256(ethers.toUtf8Bytes("intent"));
 const POLICY = ethers.keccak256(ethers.toUtf8Bytes("operator policy v1"));
+const SOURCES = ethers.sha256(ethers.toUtf8Bytes('{"status":"checked"}'));
 
-function encode({ intentHash = INTENT, verdict, riskScore, flags, rulesetVersion, unknownCount = 0, bounded = true, thesisPresent = true, policyHash = ethers.ZeroHash }) {
-  return coder.encode(TYPES, [intentHash, verdict, riskScore, flags, rulesetVersion, unknownCount, bounded, thesisPresent, policyHash]);
+function encode({ intentHash = INTENT, verdict, riskScore, flags, rulesetVersion, unknownCount = 0, bounded = true, thesisPresent = true, policyHash = ethers.ZeroHash, sourcesHash = ethers.ZeroHash }) {
+  return coder.encode(TYPES, [intentHash, verdict, riskScore, flags, rulesetVersion, unknownCount, bounded, thesisPresent, policyHash, sourcesHash]);
 }
 
 function attestation(data, overrides = {}) {
@@ -46,9 +47,9 @@ describe("DJZSVerdictResolver", function () {
     expect(await resolver.version()).to.equal("1.0.0");
     const expected = ethers.keccak256(ethers.solidityPacked(["string", "address", "bool"], [SCHEMA_V3, await resolver.getAddress(), false]));
     expect(await resolver.schemaUID()).to.equal(expected);
-    // The v2 schema is the first five fields of v3, verbatim; policyHash is the last field.
+    // The v2 schema is the first five fields of v3, verbatim; the two recorded, unscored hashes come last.
     expect(SCHEMA_V3.startsWith("bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion")).to.equal(true);
-    expect(SCHEMA_V3.endsWith(",bytes32 policyHash")).to.equal(true);
+    expect(SCHEMA_V3.endsWith(",bytes32 policyHash,bytes32 sourcesHash")).to.equal(true);
   });
 
   it("accepts an attestation whose verdict and risk are what the rule derives, and logs the check", async function () {
@@ -77,6 +78,24 @@ describe("DJZSVerdictResolver", function () {
     // The policy hash is a topic, so an operator can filter every verdict checked under its policy.
     const ev = resolver.interface.getEvent("VerdictChecked");
     expect(ev.inputs.filter((i) => i.indexed).map((i) => i.name)).to.deep.equal(["uid", "intentHash", "policyHash"]);
+  });
+
+  it("records the source check's hash and never lets it change the rule's answer", async function () {
+    const base = { verdict: "FAIL", riskScore: 40, flags: ["DJZS-M03", "DJZS-M04"], rulesetVersion: "DJZS-PM-v1.0" };
+    const data = encode({ ...base, sourcesHash: SOURCES });
+    const a = attestation(data);
+    expect(await eas.callAttest.staticCall(await resolver.getAddress(), a)).to.equal(true);
+    // It lives in the attestation's own data, last; the event is unchanged and the policy hash is not mistaken for it.
+    expect(coder.decode(TYPES, data)[9]).to.equal(SOURCES);
+    await expect(eas.callAttest(await resolver.getAddress(), attestation(encode({ ...base, policyHash: POLICY, sourcesHash: SOURCES }))))
+      .to.emit(resolver, "VerdictChecked")
+      .withArgs(a.uid, INTENT, POLICY, "DJZS-PM-v1.0", 40, 3);
+    // Same tally, any source check: the same derivation. A lie stays a lie whatever the sources said.
+    const plain = await resolver.check(encode(base));
+    const withSources = await resolver.check(data);
+    expect(withSources.map(String)).to.deep.equal(plain.map(String));
+    const lied = attestation(encode({ ...base, verdict: "PASS", sourcesHash: SOURCES }));
+    expect(await eas.callAttest.staticCall(await resolver.getAddress(), lied)).to.equal(false);
   });
 
   it("refuses a verdict the tally contradicts, and a risk score that is off by one", async function () {

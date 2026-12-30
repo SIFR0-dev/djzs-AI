@@ -72,7 +72,7 @@ flags had to run the published engine. `contracts/DJZSVerdictRule.sol` is the la
 bytecode: given the fired codes, how many scored fields were unknown, and whether the bet was bounded, it
 derives the risk score and the verdict, and it refuses a code or a ruleset it does not know rather than scoring
 it as zero. `contracts/DJZSVerdictResolver.sol` is an EAS schema resolver for a v3 schema (the v2 fields plus
-that tally): EAS accepts an attestation under it only when the stated verdict is the one the rule derives,
+that tally, and two hashes that are recorded and never scored): EAS accepts an attestation under it only when the stated verdict is the one the rule derives,
 whoever the attester is, so **the public record cannot hold a verdict its own facts contradict.** The rule
 exists in three places, the engine, a TypeScript function over the tally, and the contract, and they are held
 together by one fixture: every distinct tally the engine produces over its full input space (59,157 inputs, 267

@@ -1,6 +1,6 @@
 # Advisory checks: sources and market rules
 
-Every verdict leads with two checks that are never scored. They report what the sources a thesis cites, and the market it names, actually say. Neither one enters extraction, `risk_score`, the verdict, `verdict_hash`, the certificate or the attestation. A conflict sits beside the verdict, not inside it.
+Every verdict leads with two checks that are never scored. They report what the sources a thesis cites, and the market it names, actually say. Neither one enters extraction, `risk_score`, the verdict, `verdict_hash` or the certificate, and the attestation never states either result. A conflict sits beside the verdict, not inside it.
 
 Why they exist: the engine can tell whether a thesis *states* a source, a stop and the market's terms. It cannot tell whether they are true. An agent can learn to include every required piece. These checks read the world instead.
 
@@ -20,6 +20,8 @@ For each URL in the thesis (up to three), the check reads the page, or the sourc
 | `not_checked`          | No source-check key is configured, or the citation is past the cap of three.              |
 
 A language model may propose a passage. It counts only if it appears verbatim in the fetched page, and every figure is matched by exact value. `source_sha256` is the hash of what was read. Source: `djzs-trust-mcp/src/source-check.ts`.
+
+Receipt schema v3, which is built but not deployed, records a hash of this block so an edited copy can be told from the original. `sourcesHash` is the sha256 of the block as JSON with its keys sorted at every level and no whitespace. It is a record, not a score. The market-rules check below is not covered.
 
 ## Market rules (`settlement_check`, DJZS-SET-v0.2)
 
@@ -51,4 +53,4 @@ Prices, odds, stake sizes, clock times and the market's own id are removed befor
 
 ## Why they are not scored yet
 
-Letting either check move a verdict is a versioned ruleset change. It goes through the same acceptance bar as any extraction or taxonomy change: a measured run, a pre-registered threshold, and a published result. Until then they inform the reader and change nothing the receipt binds.
+Letting either check move a verdict is a versioned ruleset change. It goes through the same acceptance bar as any extraction or taxonomy change: a measured run, a pre-registered threshold, and a published result. Until then they inform the reader and change no verdict.

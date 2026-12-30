@@ -1650,7 +1650,7 @@ const PAID_ROUTE_RESPONSES = {
                     thesis_present: { type: "boolean" },
                   },
                 },
-                sources: { type: "object", description: "Source check (DJZS-SRC). Non-scoring: never part of the verdict, its hash or the attestation." },
+                sources: { type: "object", description: "Source check (DJZS-SRC). Non-scoring: never part of the verdict or its hash. Under receipt schema v3 the attestation carries a hash of this block, as a record only." },
                 settlement_check: { type: "object", description: "Settlement check (DJZS-SET), prediction-market route only: the thesis's settlement dates and figures against the venue's own rules. Non-scoring." },
                 eas_uid: { type: ["string", "null"], description: "EAS attestation on Base, payer as recipient. null when eas_error is set." },
                 eas_tx: { type: ["string", "null"] },
