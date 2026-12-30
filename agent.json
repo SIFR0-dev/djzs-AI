@@ -28,6 +28,12 @@
     "endpoint": "https://mcp.djzs.ai/mcp",
     "transport": "streamable-http",
     "install": "claude mcp add --transport http djzs-trust https://mcp.djzs.ai/mcp",
+    "claudeCodePlugin": {
+      "install": "claude plugin install djzs-audit-gate --marketplace SIFR0-dev/djzs-audit-gate",
+      "carries": "The djzs-audit-gate skill, a hook that refuses a Coinbase MCP order with no fresh PASS of its own from check_order, and this server. Claude Code 2.1.295 or later.",
+      "page": "https://djzs.ai/order-check",
+      "source": "https://github.com/SIFR0-dev/djzs-audit-gate"
+    },
     "tools": [
       {
         "name": "verify_pm_trade",
@@ -40,6 +46,10 @@
       {
         "name": "check_thesis",
         "description": "Free check of a trade thesis, no wallet and no payment: the same rules and engine as the paid audits, PASS, WAIT or FAIL with the reasons. No receipt is written. One shared daily allowance for all callers."
+      },
+      {
+        "name": "check_order",
+        "description": "Free check of one Coinbase order, sent exactly as it will be placed: the same rules and engine as the paid audits, PASS, WAIT or FAIL with the reasons, plus order_binding, a sha256 of the order's arguments, so a gate in front of the venue can match the order placed to the order checked. Exits are never gated. No wallet, no payment, no receipt. DJZS places, routes and holds nothing. On the same shared daily allowance as check_thesis. Coinbase is the venue only and is not a party to this."
       },
       {
         "name": "query_pol_certificates",
@@ -102,5 +112,5 @@
   "model": "claude-sonnet-4-6",
   "framework": "hono-mcp-cloudflare-workers",
   "created": "2026-02-28T17:00:18Z",
-  "updated": "2026-12-12T00:00:00Z"
+  "updated": "2026-12-29T00:00:00Z"
 }

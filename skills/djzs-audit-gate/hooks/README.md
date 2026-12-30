@@ -43,6 +43,20 @@ breaks, the order is refused.
 
 ## Install
 
+### One step: the plugin
+
+```
+claude plugin install djzs-audit-gate --marketplace SIFR0-dev/djzs-audit-gate
+```
+
+Inside a session, `/plugin install djzs-audit-gate --marketplace SIFR0-dev/djzs-audit-gate`
+does the same. The plugin adds this hook, the skill and the DJZS server
+(`https://mcp.djzs.ai/mcp`). It does not connect Coinbase: connect Coinbase's
+own MCP server the way Coinbase documents. Needs Claude Code 2.1.295 or later
+and Node 18 or later on your PATH. Then go to "Check it".
+
+### By hand
+
 1. Copy `djzs-gate-hook.mjs` to `.claude/hooks/` in the project you trade from
    (or to `~/.claude/hooks/` for every project). Needs Node 18 or later.
 2. Add the DJZS server to Claude Code under a name containing `djzs`:
@@ -84,17 +98,29 @@ breaks, the order is refused.
    `onFailure: "block"` needs Claude Code 2.1.295 or later. Without it a hook
    that cannot start fails open, and the order would go through ungated.
 
-4. Check the refusal: ask Claude Code to place a small Coinbase order without
-   auditing it. The call must come back refused with a line starting
-   `DJZS gate:`. First set your Coinbase per-order limit below that order's
-   size (coinbase.com/settings/agents), so that if the hook is not loaded
-   Coinbase refuses the order instead.
-5. Check the pass: have it run `check_order` on that same order with a reason,
-   then look in `~/.djzs-gate/`. A file named `audit-...json` means the hook
-   read the verdict. A file named `last-unread.json` and no `audit-` file means
+### Check it
+
+Set your Coinbase per-order limit to 0 first (coinbase.com/settings/agents).
+Coinbase's documentation says a limit of 0 pauses all agent orders, and lists
+spend limits as covering spot, futures, equities and international derivatives
+orders. So run both checks with a spot or futures order, not an event contract.
+
+1. The refusal: ask Claude Code to place a small order without auditing it.
+   The call must come back refused with a line starting `DJZS gate:`. If it
+   reaches Coinbase instead, the hook is not loaded: leave the limit at 0
+   until this check passes.
+2. The pass: have it run `check_order` on that same order with a reason and
+   what would prove it wrong, then place it. With a PASS the call goes past
+   the hook, and Coinbase's limit should refuse it. Look in `~/.djzs-gate/`: a
+   file named `audit-...json.used` means the hook read the verdict and spent
+   it on that order. A file named `last-unread.json` and no `audit-` file means
    Claude Code handed the hook the result in a shape it does not know: the file
    holds the outline of that shape (types and key names only), which is what to
    send back so the hook can be taught it.
+
+To send nothing at all in check 2, decline Claude Code's own permission prompt
+for the Coinbase tool, if it shows one. The hook runs before that prompt, so
+the file is still written.
 
 ## Settings
 
@@ -131,6 +157,11 @@ It does not hold the reason. Records older than a day are deleted.
   the check again before the retry.
 - A PASS says the reasoning is complete and bounded. It does not say the trade
   will make money, and it does not check that a stated source is true.
+- It counts a `check_order` answer from any connected server whose name
+  matches `DJZS_GATE_SERVER`. Connect only `https://mcp.djzs.ai/mcp` under such
+  a name.
+- Without Node on the PATH the hook cannot start. On Claude Code 2.1.295 or
+  later every held order is then refused; on an older one it goes through.
 - Claude Code only. The Claude apps, ChatGPT and other clients have no hook
   point; there the skill is advice.
 
@@ -151,4 +182,5 @@ hook and the DJZS server) are tested against.
 
 ```
 node --test skills/djzs-audit-gate/hooks/djzs-gate-hook.test.mjs
+node --test skills/djzs-audit-gate/hooks/plugin.test.mjs
 ```

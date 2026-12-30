@@ -25,6 +25,19 @@
   Optional market_url: the market's link (kalshi.com, polymarket.com or polymarket.us for prediction_market;
   app.hyperliquid.xyz/trade/COIN for perp_or_spot). It names the market for the market-rules check; it does not
   stand in for the thesis engaging the market's terms.
+- Free check of one Coinbase order over MCP: `check_order` (venue: coinbase; tool: the Coinbase MCP order tool's
+  bare name; order: that call's arguments exactly as they will be sent; thesis: the user's own words; optional
+  invalidation, data_sources, probability_basis; instrument and side when the tool is coinbase_orders_edit). Same
+  engine, same PASS / WAIT / FAIL, on the same shared daily allowance as check_thesis. The answer carries
+  order_binding: a sha256 of the order's arguments, so a gate in front of the venue can match the order placed to
+  the order checked. Exits are never gated. No wallet, no payment, no receipt. DJZS places, routes and holds
+  nothing. Coinbase is the venue only: it did not build or review this and is not a party to it.
+- Claude Code plugin (the skill, the gate hook and this server in one install):
+  `claude plugin install djzs-audit-gate --marketplace SIFR0-dev/djzs-audit-gate` (Claude Code 2.1.295 or later,
+  Node 18 or later). The hook refuses a Coinbase MCP order (coinbase_orders_create, coinbase_orders_edit,
+  coinbase_trading_orders_create) that has no fresh PASS of its own from check_order. One check covers one order,
+  for 15 minutes. Cancels and closes are never held. Claude Code only: in other clients nothing enforces the check.
+  What is held, how to test it, and its limits: https://djzs.ai/order-check
 - Other tools (free): `query_pol_certificates` (reads ProofOfLogic certificates from Irys mainnet,
   including every certificate verify_pm_trade anchors);
   `query_agent_trust` (on-chain audit record read directly from the trust contract on Base: total_audits, scored_audits

@@ -1,0 +1,21 @@
+{
+  "description": "DJZS gate: no fresh PASS for this exact Coinbase order, no order. It only ever refuses; it never allows.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "mcp__.*__check_order",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/djzs-gate-hook.mjs"] }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*__coinbase_(orders_create|orders_edit|trading_orders_create)",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/djzs-gate-hook.mjs"], "onFailure": "block" }
+        ]
+      }
+    ]
+  }
+}
