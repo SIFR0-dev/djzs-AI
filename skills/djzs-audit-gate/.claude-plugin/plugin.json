@@ -1,0 +1,30 @@
+{
+  "name": "djzs-audit-gate",
+  "displayName": "DJZS Audit Gate",
+  "version": "1.0.6",
+  "description": "Check the thesis under a trade before your agent places it. For Coinbase MCP orders, a hook refuses any order that has no fresh PASS of its own.",
+  "author": {
+    "name": "Dj-Z-S",
+    "url": "https://djzs.ai"
+  },
+  "homepage": "https://djzs.ai/order-check",
+  "repository": "https://github.com/SIFR0-dev/djzs-audit-gate",
+  "license": "MIT",
+  "keywords": [
+    "trading",
+    "pre-trade",
+    "audit",
+    "coinbase",
+    "mcp",
+    "agents"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://djzs.ai/order-check",
+  "privacyPolicyUrl": "https://djzs.ai/legal",
+  "termsOfServiceUrl": "https://djzs.ai/terms",
+  "network": {
+    "hosts": [
+      "mcp.djzs.ai"
+    ]
+  }
+}

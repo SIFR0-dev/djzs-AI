@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "djzs": { "type": "http", "url": "https://mcp.djzs.ai/mcp" }
+  }
+}

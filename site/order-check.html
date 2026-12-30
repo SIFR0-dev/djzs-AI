@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DJZS order check: no PASS for this order, no order</title>
+<meta name="description" content="A free check for an agent's Coinbase MCP order. DJZS answers PASS, WAIT or FAIL for that one order and ties the answer to it by hash. In Claude Code, a hook refuses any order with no fresh PASS of its own. Cancels and exits are never held.">
+  <link rel="preload" href="/assets/fonts/JetBrainsMono-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts.css">
+<style>
+  :root{
+    --canvas:#0A0A0A;--panel:#0D0D0D;--well:#070707;--rule:#1C1C1C;--text:#E6E6E6;--muted:#8A8A8A;
+    --pass:#3DFF88;--wait:#FFB000;--fail:#FF4D4D;
+    --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}html,body{margin:0}html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  body{background:var(--canvas);color:var(--text);font-family:var(--mono);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;letter-spacing:.01em}
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;background:repeating-linear-gradient(to bottom,transparent 0,transparent 3px,rgba(61,255,136,.03) 3px,rgba(61,255,136,.03) 4px)}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 16px 40px;position:relative;z-index:1}
+  @media (min-width:700px){.wrap{padding:0 40px 56px}}
+  a{color:var(--pass);text-decoration:none}a:hover{background:var(--pass);color:var(--canvas)}
+  ::selection{background:var(--pass);color:var(--canvas)}
+  :focus-visible{outline:2px solid var(--pass);outline-offset:3px}
+  .skip{position:absolute;left:-999px}.skip:focus{left:16px;top:10px;background:var(--pass);color:var(--canvas);padding:6px 10px;z-index:20}
+  p{margin:0}
+  code{font-family:var(--mono);font-size:.95em;overflow-wrap:anywhere}
+  .muted code,.flow span span code{color:var(--text)}
+
+  header.top{display:flex;align-items:center;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid var(--rule)}
+  .brand{display:inline-flex;gap:9px;color:var(--text);font-weight:800;letter-spacing:.04em;font-size:16px}.brand:hover{background:transparent;color:var(--pass)}.brand .dot{color:var(--pass)}
+  nav.site{display:flex;flex-wrap:wrap;gap:6px 26px;font-size:12.5px;text-transform:uppercase;letter-spacing:.12em}nav.site a{color:var(--muted);padding:6px 0}nav.site a:hover{background:transparent;color:var(--pass)}
+
+  section.hero{margin:0;padding:30px 0 0}
+  .path{color:var(--muted);font-size:clamp(13px,1.8vw,17px);letter-spacing:.04em;margin:0 0 14px}.path::before{content:"// "}
+  h1{font-size:clamp(26px,5.4vw,46px);font-weight:800;letter-spacing:-.015em;line-height:1.12;margin:0;max-width:22ch;text-wrap:balance}
+  .lede{font-size:clamp(16px,2.1vw,20px);margin:18px 0 0;max-width:58ch}
+  .cta{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;margin:24px 0 0}
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:12px 28px;font:inherit;font-weight:800;font-size:15px;letter-spacing:.08em;text-transform:uppercase;background:var(--pass);color:var(--canvas);border:1px solid var(--pass)}
+  .btn:hover{background:#7dffb0;border-color:#7dffb0;color:var(--canvas)}
+  .cta span{color:var(--muted);font-size:14px;max-width:52ch}
+  .venue{margin:18px 0 0;padding:8px 14px;border-left:2px solid var(--rule);color:var(--muted);font-size:14.5px;max-width:74ch}
+  .jump{display:flex;flex-wrap:wrap;gap:8px 10px;margin:30px 0 0;padding:14px 0 0;border-top:1px solid var(--rule);font-size:13.5px}
+  .jump a{border:1px solid var(--rule);color:var(--text);padding:8px 14px;min-height:40px;display:inline-flex;align-items:center}.jump a:hover{border-color:var(--pass);background:transparent;color:var(--pass)}
+
+  section{margin:44px 0 0;scroll-margin-top:16px}
+  h2{font-size:clamp(19px,2.6vw,24px);font-weight:800;margin:0 0 16px;letter-spacing:-.005em}
+  .muted{color:var(--muted);font-size:14.5px;max-width:74ch}
+  .note{border-left:2px solid var(--wait);padding:8px 14px;margin:16px 0 0;font-size:14.5px;max-width:74ch}.note b{color:var(--wait)}
+
+  .start{border:1px solid var(--rule);background:var(--panel);padding:22px 20px}
+  .cmd{display:flex;flex-wrap:wrap;align-items:stretch;gap:10px;margin:12px 0 0}
+  .addr{flex:1 1 320px;display:block;padding:14px 16px;border:1px solid var(--rule);background:var(--well);font-size:clamp(13.5px,1.9vw,17px);font-weight:700;overflow-wrap:anywhere}
+  .copy{flex:none;font:inherit;font-size:13.5px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;background:transparent;color:var(--text);border:1px solid var(--rule);padding:0 16px;min-height:48px}
+  .copy:hover,.copy.done{background:var(--pass);border-color:var(--pass);color:var(--canvas)}
+  .start .muted{margin-top:12px}
+
+  .gets{display:grid;gap:14px;margin:14px 0 0}@media (min-width:760px){.gets{grid-template-columns:repeat(3,1fr)}.gets.two{grid-template-columns:1fr 1fr}}
+  .get{border:1px solid var(--rule);background:var(--panel);padding:18px 20px}.get h3{font-size:16.5px;font-weight:800;margin:0}.get p{margin-top:8px;font-size:15px}
+  .get ul{list-style:none;margin:10px 0 0;padding:0;font-size:15px}.get li{padding:5px 0 5px 20px;position:relative;border-top:1px solid var(--rule)}.get li:first-child{border-top:0}
+  .get li::before{content:"+";position:absolute;left:0;color:var(--muted)}
+  .get li code{color:var(--muted);font-size:.86em;display:block}
+
+  .flow{list-style:none;margin:0;padding:0;border:1px solid var(--rule);background:var(--panel)}
+  .flow li{display:grid;grid-template-columns:40px 1fr;gap:14px;padding:16px 18px;border-top:1px solid var(--rule);font-size:15.5px}.flow li:first-child{border-top:0}
+  .flow .n{color:var(--muted);font-weight:800}.flow b{display:block;font-weight:800}.flow span span{color:var(--muted);display:block;font-size:14.5px;margin-top:2px}
+  .flow .stop,.flow .go,.flow .hold{display:inline;font-weight:800}.flow .stop{color:var(--fail)}.flow .go{color:var(--pass)}.flow .hold{color:var(--wait)}
+
+  .limits{list-style:none;margin:0;padding:0}.limits li{padding:10px 0;border-top:1px solid var(--rule);font-size:15.5px;max-width:78ch}.limits li:first-child{border-top:0;padding-top:0}
+  .links{display:grid;gap:10px;margin:18px 0 0}@media (min-width:760px){.links{grid-template-columns:repeat(3,1fr)}}
+  .links a{border:1px solid var(--rule);color:var(--text);padding:14px 16px;min-height:52px;display:flex;align-items:center}.links a:hover{border-color:var(--pass);background:transparent;color:var(--pass)}
+
+  footer{margin:52px 0 0;padding:18px 0 0;border-top:1px solid var(--rule);font-size:13px;color:var(--muted)}
+  footer nav{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0 0 12px}
+  .sig{margin:10px 0 0}.sig b{color:var(--pass)}
+  @media (max-width:560px){.btn{width:100%}.copy{width:100%}.flow li{grid-template-columns:28px 1fr;padding:14px}}
+  @media (max-width:480px){header nav.site.site{gap:4px 10px;letter-spacing:.08em}}
+</style>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DJZS">
+<meta property="og:title" content="DJZS order check: no PASS for this order, no order">
+<meta property="og:description" content="A free check for an agent's Coinbase MCP order. PASS, WAIT or FAIL for that one order, tied to it by hash. In Claude Code, a hook refuses any order with no fresh PASS of its own.">
+<meta property="og:url" content="https://djzs.ai/order-check">
+<meta property="og:image" content="https://djzs.ai/og.png?v=4">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://djzs.ai/og.png?v=4">
+<link rel="canonical" href="https://djzs.ai/order-check">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+<link rel="alternate" type="application/json" href="/.well-known/x402.json" title="x402 discovery">
+<link rel="alternate" type="application/json" href="https://mcp.djzs.ai/.well-known/agent.json" title="A2A agent card">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"DJZS Audit Gate","applicationCategory":"DeveloperApplication","operatingSystem":"Claude Code 2.1.295 or later","url":"https://djzs.ai/order-check","downloadUrl":"https://github.com/SIFR0-dev/djzs-audit-gate","description":"A Claude Code plugin. Before an agent places a Coinbase MCP order, DJZS checks the thesis under it and answers PASS, WAIT or FAIL for that one order. A hook refuses any order with no fresh PASS of its own. Cancels and exits are never held.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","@id":"https://djzs.ai/#organization","name":"DJZS AI, LLC","url":"https://djzs.ai/"}}</script>
+</head>
+<body>
+<a class="skip" href="#install">Skip to the install line</a>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/" aria-label="DJZS home"><span aria-hidden="true">&gt;_</span><span>DJZS<span class="dot">.</span></span></a>
+    <nav class="site" aria-label="Site"><a href="/#idea">Check a thesis</a><a href="/build">Services</a><a href="/verify">Verify</a><a href="/docs">Docs &rarr;</a></nav>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="h1">
+      <p class="path">ORDER CHECK</p>
+      <h1 id="h1">No PASS for this order, no order.</h1>
+      <p class="lede">Your agent states its reason before it trades. DJZS answers PASS, WAIT or FAIL for that one order and ties the answer to it by hash. In Claude Code, a hook refuses a Coinbase MCP order that has no fresh PASS of its own.</p>
+      <p class="cta"><a class="btn" href="#install">Install in Claude Code</a><span>The check is free: no wallet, no payment, no account with DJZS. Cancels and exits are never held.</span></p>
+      <p class="venue">Coinbase is the venue. It did not build this, has not reviewed it, and is not a party to it.</p>
+      <nav class="jump" aria-label="On this page"><a href="#install">Install</a><a href="#how">How it decides</a><a href="#held">What is held</a><a href="#check">Check that it holds</a><a href="#limits">Limits</a></nav>
+    </section>
+
+    <section id="install" aria-labelledby="h-install">
+      <h2 id="h-install">Install</h2>
+      <div class="start">
+        <p>One line, in your shell:</p>
+        <p class="cmd"><code class="addr" id="install-line">claude plugin install djzs-audit-gate --marketplace SIFR0-dev/djzs-audit-gate</code></p>
+        <p class="muted">Inside a Claude Code session, <code>/plugin install djzs-audit-gate --marketplace SIFR0-dev/djzs-audit-gate</code> does the same.</p>
+        <p class="muted">Needs Claude Code 2.1.295 or later, and Node 18 or later on your PATH.</p>
+      </div>
+      <div class="gets">
+        <article class="get"><h3>The skill</h3><p>Tells your agent to check an order before it places it.</p></article>
+        <article class="get"><h3>The hook</h3><p>Refuses a Coinbase MCP order that has no fresh PASS of its own.</p></article>
+        <article class="get"><h3>The DJZS server</h3><p><code>check_order</code>, the free check, at <code>mcp.djzs.ai/mcp</code>.</p></article>
+      </div>
+      <p class="muted" style="margin-top:14px">It does not connect Coinbase. Connect Coinbase's own MCP server the way Coinbase documents. The hook holds its order tools under whatever name you gave that server.</p>
+      <p class="muted" style="margin-top:10px">What it sends: when your agent runs the check, the order's arguments and your reason go to <code>mcp.djzs.ai</code>, where a model reads them. The hook sends nothing. It keeps small files in <code>~/.djzs-gate</code>: the order, its hash, the verdict and the time, not your reason. <a href="/legal">What DJZS keeps</a></p>
+    </section>
+
+    <section id="how" aria-labelledby="h-how">
+      <h2 id="h-how">How it decides</h2>
+      <ol class="flow">
+        <li><span class="n">1</span><span><b>Your agent writes the order and its reason.</b><span>The order's own arguments, the thesis, and what would prove it wrong.</span></span></li>
+        <li><span class="n">2</span><span><b>DJZS checks that one order.</b><span><span class="go">PASS</span>: it may go on. <span class="hold">WAIT</span> or <span class="stop">FAIL</span>: it stops. The answer carries a sha256 over the order's arguments.</span></span></li>
+        <li><span class="n">3</span><span><b>The hook hashes the order that is actually sent.</b><span>The same hash and a fresh PASS: the call goes on, to Claude Code's own permission step and Coinbase's own limits. Anything else is refused.</span></span></li>
+        <li><span class="n">4</span><span><b>One check covers one order, for 15 minutes.</b><span>Change the amount, the price, the stop, the product or the portfolio and it is a different order with no check.</span></span></li>
+      </ol>
+      <p class="muted" style="margin-top:14px">A model reads the thesis. Fixed code decides. The same reading always gives the same verdict.</p>
+    </section>
+
+    <section id="held" aria-labelledby="h-held">
+      <h2 id="h-held">What is held, and what never is</h2>
+      <div class="gets two" style="margin-top:0">
+        <article class="get"><h3>Held until it has a PASS of its own</h3>
+          <ul>
+            <li>A new order, unless it is reduce-only or sells spot or a stock<code>coinbase_orders_create</code></li>
+            <li>An edit that sets a size, a limit price, an attached stop or target, or cancels the attached exits<code>coinbase_orders_edit</code></li>
+            <li>A prediction market buy<code>coinbase_trading_orders_create</code></li>
+          </ul>
+        </article>
+        <article class="get"><h3>Never held</h3>
+          <ul>
+            <li>Cancelling an order</li>
+            <li>Closing a position</li>
+            <li>A reduce-only order</li>
+            <li>Selling spot, a stock or a prediction market contract</li>
+          </ul>
+        </article>
+      </div>
+      <p class="muted" style="margin-top:14px">A futures sell is held unless it is reduce-only. The hook cannot see your positions, so it cannot tell a close from a new short. To exit, use Coinbase's close-position tool: it is never held. A sell of spot, a stock or a prediction market contract is treated as an exit. If the venue lets such a sell open a new position, that order is not held.</p>
+    </section>
+
+    <section id="check" aria-labelledby="h-check">
+      <h2 id="h-check">Check that it holds</h2>
+      <p class="muted" style="margin-bottom:14px">Set your Coinbase per-order limit to 0 first, at coinbase.com/settings/agents. Coinbase's documentation says a limit of 0 pauses all agent orders, and lists spend limits as covering spot, futures, equities and international derivatives orders. So run both checks with a spot or futures order, not a prediction market one.</p>
+      <ol class="flow">
+        <li><span class="n">1</span><span><b>The refusal.</b><span>Ask Claude Code to place a small order without checking it. The call must come back refused, with a line that starts <code>DJZS gate:</code>. If it reaches Coinbase instead, the hook is not loaded: leave the limit at 0 until this check passes.</span></span></li>
+        <li><span class="n">2</span><span><b>The pass.</b><span>Have it run <code>check_order</code> on that same order with your reason and what would prove it wrong, then place it. With a PASS the call goes past the hook, and Coinbase's limit should refuse it. A file named <code>audit-...json.used</code> in <code>~/.djzs-gate/</code> means the hook read the verdict and spent it on that order.</span></span></li>
+      </ol>
+      <p class="muted" style="margin-top:14px">To send nothing at all in the second check, decline Claude Code's own permission prompt for the Coinbase tool, if it shows one. The hook runs before that prompt, so the file is still written.</p>
+    </section>
+
+    <section id="limits" aria-labelledby="h-limits">
+      <h2 id="h-limits">Limits</h2>
+      <ul class="limits">
+        <li><b>Claude Code only.</b> Other clients have no hook. There the skill is advice, and nothing enforces the check.</li>
+        <li><b>It stops a skipped check, not a cheat.</b> It refuses an agent that skips the check, or checks one order and sends another. An agent with shell access can write a record file. Keep Coinbase's own spend limits and automatic stop set: those run on Coinbase's servers.</li>
+        <li><b>Three tools, one path.</b> It holds the three Coinbase MCP order tools. It does not see an order placed another way: the Coinbase CLI, an API key in a script, or the Coinbase app.</li>
+        <li><b>When the check cannot run, nothing held goes through.</b> That covers DJZS being unreachable and the day's shared free allowance being used up. Cancels and closes still work.</li>
+        <li><b>No receipt.</b> The free check attests nothing and anchors nothing. A receipt that commits to the same order comes from the paid route, 2.00 USDC per check.</li>
+      </ul>
+      <p class="note"><b>A PASS says</b> the reasoning was complete and free of the listed defects at that moment. <b>It does not say</b> the facts are true, the price is still live, or the trade wins. Those stay with you.</p>
+      <div class="links">
+        <a href="https://github.com/SIFR0-dev/djzs-AI/blob/main/skills/djzs-audit-gate/hooks/README.md" rel="noopener">The hook's full rules</a>
+        <a href="https://github.com/SIFR0-dev/djzs-AI/blob/main/skills/djzs-audit-gate/hooks/order-binding.vectors.json" rel="noopener">The worked cases the hash is tested on</a>
+        <a href="https://github.com/SIFR0-dev/djzs-audit-gate" rel="noopener">The plugin's repository</a>
+      </div>
+      <p class="muted" style="margin-top:14px">Not in Claude Code? The skill alone tells an agent to check before it acts, and any MCP client can call <code>check_order</code> at <code>https://mcp.djzs.ai/mcp</code>. <a href="/docs/agents/mcp">Connect over MCP</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <nav aria-label="Footer"><a href="/docs">Docs</a><a href="/answers">Answers</a><a href="/scan">Scan room</a><a href="/builders">For treasuries</a><a href="https://github.com/SIFR0-dev/djzs-AI/issues">Support</a><a href="/legal">Legal</a><a href="/terms">Terms</a><a href="https://x.com/Djzs_ai" rel="noopener">X @Djzs_ai</a><a href="mailto:dj@djzs.ai">Email dj@djzs.ai</a></nav>
+    <p>The code is public: <a href="https://github.com/SIFR0-dev/djzs-AI">github.com/SIFR0-dev/djzs-AI</a></p>
+    <p class="sig"><b>END_TRANSMISSION.</b> // djzs.ai/order-check</p>
+  </footer>
+</div>
+<script>
+// The page reads without this. With it, the install line gets a Copy button.
+(function () {
+  var line = document.getElementById("install-line");
+  if (!line) return;
+  var b = document.createElement("button");
+  b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+  b.setAttribute("aria-label", "Copy the install line");
+  b.addEventListener("click", function () {
+    var done = function (ok) {
+      b.textContent = ok ? "Copied" : "Selected"; b.classList.add("done");
+      setTimeout(function () { b.textContent = "Copy"; b.classList.remove("done"); }, 1500);
+    };
+    var select = function () { var r = document.createRange(); r.selectNodeContents(line); var s = getSelection(); s.removeAllRanges(); s.addRange(r); done(false); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(line.textContent).then(function () { done(true); }, select);
+    else select();
+  });
+  line.parentNode.appendChild(b);
+})();
+</script>
+</body>
+</html>

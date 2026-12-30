@@ -35,10 +35,36 @@ npx -y @sifr0-dev/djzs-ai
 | `verify_pm_trade`        | 2.00 USDC | Check a prediction-market bet before placing it. [Reference](../reference/verify-pm-trade.md)                                        |
 | `verify_perp_trade`      | 2.00 USDC | Check a perp or spot trade before placing it. [Reference](../reference/verify-perp-trade.md)                                         |
 | `check_thesis`           | Free      | Check a thesis with no wallet: the same PASS, WAIT or FAIL and reasons, no receipt. [How it works](free-check.md#from-an-mcp-client) |
+| `check_order`            | Free      | Check one Coinbase order before it is placed: a verdict tied to that order by a hash. [How it works](#check-one-coinbase-order)      |
 | `query_agent_trust`      | Free      | Read an agent's on-chain audit record before you delegate to it or pay it. [Reference](../reference/registry-tools.md)               |
 | `query_pol_certificates` | Free      | Read individual audit certificates on Irys. [Reference](../reference/registry-tools.md)                                              |
 
 The server's own instructions tell a model to confirm with the user before a paid call, and to send the user's own words as `intent`. A thesis sent to the wrong tool is refused and not charged.
+
+## Check one Coinbase order
+
+`check_order` is the free check for an agent that trades through Coinbase's MCP server. The agent sends the order itself beside the reason, and the verdict comes back tied to that order. Coinbase is the venue only: it did not build this, has not reviewed it, and is not a party to it. DJZS places, routes and holds nothing.
+
+| Input                                               |                                                                                                                               |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `venue`                                             | `coinbase`, the only venue today                                                                                              |
+| `tool`                                              | The Coinbase MCP order tool's bare name: `coinbase_orders_create`, `coinbase_orders_edit` or `coinbase_trading_orders_create` |
+| `order`                                             | That call's arguments, exactly as they will be sent                                                                           |
+| `thesis`                                            | The reason for the trade, in the user's own words                                                                             |
+| `invalidation`, `data_sources`, `probability_basis` | Optional: what would prove it wrong, where the inputs came from, and the source of a probability                              |
+| `instrument`, `side`                                | Required when the tool is `coinbase_orders_edit`: the open order's product and whether it is long or short                    |
+
+The answer carries `status`, the `verdict` with its reasons, and `order_binding`: the scheme (`DJZS-OB-v1`), a `sha256` over the order's arguments, and `canonical`, the exact text that was hashed. Change the amount, the price, the stop, the product or the portfolio and the hash changes. The idempotency key (`client_order_id`) is left out of it. An exit, or an edit that sets nothing, comes back `NOT_GATED` and uses none of the allowance. The check runs on the same shared daily allowance as `check_thesis`, and writes no receipt.
+
+### In Claude Code: the plugin
+
+```bash
+claude plugin install djzs-audit-gate --marketplace SIFR0-dev/djzs-audit-gate
+```
+
+One install adds the `djzs-audit-gate` skill, this server and a hook. The hook recomputes the hash from the order actually sent and refuses a Coinbase MCP order that has no fresh PASS of its own: one check covers one order, for 15 minutes. Cancels and closes are never held. It needs Claude Code 2.1.295 or later and Node 18 or later. Other clients have no hook, so there the check is advice the agent can skip.
+
+What is held, how to test it without placing an order, and its limits: [djzs.ai/order-check](https://djzs.ai/order-check). The hook's rules and source: [github.com/SIFR0-dev/djzs-audit-gate](https://github.com/SIFR0-dev/djzs-audit-gate).
 
 ## Paying from an MCP client
 

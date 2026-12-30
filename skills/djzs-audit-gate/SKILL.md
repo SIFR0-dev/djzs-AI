@@ -4,7 +4,7 @@ description: Use BEFORE executing any capital-deploying order through the MetaMa
 license: MIT
 metadata:
   author: SIFR0-dev
-  version: "1.0.5"
+  version: "1.0.6"
   product: DJZS Protocol
   pairsWith: metamask-agent-wallet
   targetsAgentWallet: "2.0.0"
@@ -104,8 +104,9 @@ flow below; that flow's paid tools are for MetaMask actions and for receipts.
   Record 001).
 - **Enforcement in Claude Code.** This file is advice to the agent. The hook in
   `hooks/` makes it a rule: Claude Code refuses a Coinbase order unless a fresh
-  `check_order` PASS carries that exact order's hash. Setup is in
-  [hooks/README.md](hooks/README.md).
+  `check_order` PASS carries that exact order's hash. Installed as the Claude
+  Code plugin (1.0.6), the hook and the DJZS server are already in place. By
+  hand, setup is in [hooks/README.md](hooks/README.md).
 
 ## Free check (added 1.0.4)
 
@@ -277,6 +278,14 @@ common HALT; it is still HALT.
   is who/where/how-much; DJZS audits why. Different axes.
 
 ## Changelog
+
+### 1.0.6 — 2026-12-29
+
+- **One install for Claude Code.** This folder is now a Claude Code plugin:
+  the skill, the gate hook and the DJZS server (`https://mcp.djzs.ai/mcp`) in
+  one step, `claude plugin install djzs-audit-gate --marketplace
+  SIFR0-dev/djzs-audit-gate`. It does not connect Coinbase; the user does.
+- No rule changed. The hook, the hash and what is held are as in 1.0.5.
 
 ### 1.0.5 — 2026-12-28
 

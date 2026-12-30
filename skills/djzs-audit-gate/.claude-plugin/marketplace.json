@@ -1,0 +1,12 @@
+{
+  "name": "djzs",
+  "description": "The DJZS audit gate for agents that trade.",
+  "owner": { "name": "Dj-Z-S", "url": "https://djzs.ai" },
+  "plugins": [
+    {
+      "name": "djzs-audit-gate",
+      "source": "./",
+      "description": "Check the thesis under a trade before your agent places it. For Coinbase MCP orders, a hook refuses any order that has no fresh PASS of its own."
+    }
+  ]
+}
