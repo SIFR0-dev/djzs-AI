@@ -186,7 +186,10 @@ const DJZS_SCHEMA="0x5ef67e2b8c617635431401d2872b2a6f79eeba54a8e19fd5ecd45aceda2
 const DJZS_RESOLVER="";
 const SCHEMA_V3_TEXT="bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash";
 const DJZS_SCHEMA_V3=DJZS_RESOLVER?keccak256(encodePacked(["string","address","bool"],[SCHEMA_V3_TEXT,DJZS_RESOLVER,false])).toLowerCase():null;
-const RPCS=["https://base.llamarpc.com","https://base-rpc.publicnode.com","https://mainnet.base.org","https://1rpc.io/base"];
+// Base's own node, then Allnodes' PublicNode. The page believes the first one that answers, so a name in this list can vouch for a receipt:
+// keep it to operators we know, and take a node out the day it goes dark, before its domain can pass to somebody else. A node also has to
+// remember old payments or say that it does not. These two do (measured 2026-12-30); one that answers "none" would call a real payment missing.
+const RPCS=["https://mainnet.base.org","https://base-rpc.publicnode.com"];
 // Irys provenance. The tags on an item are strings anyone can write; the SIGNER
 // is the one part a third party cannot forge, so it is the only thing worth
 // checking. DJZS_IRYS_SIGNER is the address derived from the Worker's upload
