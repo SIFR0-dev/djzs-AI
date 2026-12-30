@@ -32,7 +32,8 @@
  * figures in its question), so "jobless claims above 250,000" is never compared with a 5.75% strike.
  *
  * NOT SCORED (v0.2). The block rides beside the verdict like `sources` (DJZS-SRC) and the perp `mechanics` block: it
- * never enters extraction, risk_score, the verdict, verdict_hash, the PoL certificate or the EAS attestation.
+ * never enters extraction, risk_score, the verdict, verdict_hash or the PoL certificate. The EAS attestation never
+ * states its result either; under receipt schema v3 it carries a hash of this block (advisory-hash.ts), as a record.
  * Letting a status move the verdict is a versioned taxonomy change and goes through the Q2 acceptance bar first.
  * Every failure is fail-soft: the audit is never blocked, delayed past the budget, or altered.
  *
@@ -121,7 +122,7 @@ export interface SettlementBlock {
 const RULE =
   "Advisory and never scored. Compares the settlement dates and figures the thesis states with the venue's own rules " +
   "for the market it names, read at audit time. A conflict means the thesis argues terms the market does not pay on. " +
-  "It does not change the verdict, verdict_hash, the certificate or the attestation."
+  "It does not change the verdict, verdict_hash or the certificate. Under receipt schema v3 the attestation carries a hash of this block, as a record only."
 
 // ─── Venue I/O (the only network I/O) ───────────────────────────────────────
 

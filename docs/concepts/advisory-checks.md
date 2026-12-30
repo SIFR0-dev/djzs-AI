@@ -1,6 +1,6 @@
 # Advisory checks: sources and market rules
 
-Every verdict leads with two checks that are never scored. They report what the sources a thesis cites, and the market it names, actually say. Neither one enters extraction, `risk_score`, the verdict, `verdict_hash`, the certificate or the attestation. A conflict sits beside the verdict, not inside it.
+Every verdict leads with two checks that are never scored. They report what the sources a thesis cites, and the market it names, actually say. Neither one enters extraction, `risk_score`, the verdict, `verdict_hash` or the certificate, and the attestation never states either result. A conflict sits beside the verdict, not inside it.
 
 Why they exist: the engine can tell whether a thesis *states* a source, a stop and the market's terms. It cannot tell whether they are true. An agent can learn to include every required piece. These checks read the world instead.
 
@@ -49,6 +49,12 @@ Prices, odds, stake sizes, clock times and the market's own id are removed befor
 
 `rules_sha256` is the hash of exactly the text compared (the market's question and outcome, then its rules), and `read_at` is when it was read. A Polymarket question often carries the figure its rules point to ("the price specified in the title"), so the question is compared too. Source: `djzs-trust-mcp/src/settlement-check.ts`.
 
+## On the public record
+
+Receipt schema v3, which is built but not deployed, records a hash of each check, `sourcesHash` and `settlementCheckHash`, so an edited copy can be told from the original. Each is the sha256 of `{"block": …, "intent": …}` as JSON, with its keys sorted at every level and no whitespace. The block is the one on your receipt and the intent is the one you sent. They are a record, not a score.
+
+The intent is in the hash because the record is public and names the paying wallet. A market-rules block can be nothing but public market data and a time, so hashed alone it would let a stranger work out which market you asked about.
+
 ## Why they are not scored yet
 
-Letting either check move a verdict is a versioned ruleset change. It goes through the same acceptance bar as any extraction or taxonomy change: a measured run, a pre-registered threshold, and a published result. Until then they inform the reader and change nothing the receipt binds.
+Letting either check move a verdict is a versioned ruleset change. It goes through the same acceptance bar as any extraction or taxonomy change: a measured run, a pre-registered threshold, and a published result. Until then they inform the reader and change no verdict.

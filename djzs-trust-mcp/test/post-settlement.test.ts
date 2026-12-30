@@ -44,6 +44,7 @@ import * as attestWorker from "../src/attest-worker"
 import { intentHash } from "../src/attest-worker"
 import { toDJZSIntent } from "../src/djzs-intent"
 import { FAULTS } from "../src/safe-error"
+import { advisoryHash } from "../src/advisory-hash"
 
 // ── tiny check harness: collect every failure, exit non-zero at the end ──────────────
 let checks = 0
@@ -379,6 +380,44 @@ async function main(): Promise<void> {
       check("PM_RESOURCE: route pm with ruleset DJZS-PM-v1.0", PM_RESOURCE.route === "pm" && PM_RESOURCE.rulesetVersion === "DJZS-PM-v1.0", `${PM_RESOURCE.route} ${PM_RESOURCE.rulesetVersion}`)
       check("PERP_RESOURCE: route perp with ruleset DJZS-LF-v1.3, which starts DJZS-LF- (the prefix the verify page maps by)", PERP_RESOURCE.route === "perp" && PERP_RESOURCE.rulesetVersion === "DJZS-LF-v1.3" && PERP_RESOURCE.rulesetVersion.startsWith("DJZS-LF-"), `${PERP_RESOURCE.route} ${PERP_RESOURCE.rulesetVersion}`)
       check("no PM ruleset carries the DJZS-LF- prefix", !PM_RESOURCE.rulesetVersion.startsWith("DJZS-LF-"))
+    }
+
+    // ── 1b3. the attestation is handed a hash of each advisory check the SAME response shows ─────────────────
+    console.log("1b3. the two advisory checks: what is attested is a hash of what the payer receives; the verdict is untouched by either")
+    {
+      const sources = (status: string, provider = "firecrawl") => ({
+        contract: "DJZS-SRC-v0.2", scored: false, status: "checked", provider,
+        checks: [{ url: "https://flows.example.com/zec/", status, claim: "The fund took in $20.5M.", source_sha256: "0x" + "12".repeat(32), reason: undefined }],
+      })
+      const rules = (status: "aligned" | "conflict") => ({
+        contract: "DJZS-SET-v0.2", scored: false, status, found_by: "ticker", market: { venue: "kalshi", id: "KXFEDDECISION-26DEC-H0" },
+        comparisons: [{ check: "threshold", result: status === "conflict" ? "conflict" : "match", thesis: "4.25%", venue: "0bps", note: undefined }],
+      })
+      const issue = async (audit: VerdictResult, spec = PM_RESOURCE, intent: unknown = PM_INTENT, header = hdrPm) => {
+        const att = stubAttester("ok")
+        const o = await paid({ env: envKey, spec, intent, engine: stubEngine({ audit: async () => audit }), attest: att.fn, header })
+        return { o, attested: (att.calls[0] as unknown as { sourcesHash?: string; settlementCheckHash?: string }) ?? {}, n: att.calls.length }
+      }
+      const outcome = (r: { o: { body: Record<string, unknown> } }) => JSON.stringify(["verdict", "risk_score", "flags", "verdict_hash"].map((k) => r.o.body[k]))
+      const both = await issue({ ...VERDICT_FAIL, sources: sources("supported"), settlement_check: rules("aligned") })
+      check("PM route: 200, attested once, and each attested hash is the hash of its own block in the response body, with the thesis the payer sent",
+        both.o.status === 200 && both.n === 1 && !!both.attested.sourcesHash && both.attested.sourcesHash === advisoryHash(both.o.body.sources, PM_INTENT) &&
+        !!both.attested.settlementCheckHash && both.attested.settlementCheckHash === advisoryHash(both.o.body.settlement_check, PM_INTENT) && both.attested.sourcesHash !== both.attested.settlementCheckHash, JSON.stringify(both.attested))
+      const perp = await issue({ ...VERDICT_FAIL, sources: sources("supported") }, PERP_RESOURCE, PERP_INTENT, hdrPerp)
+      check("the same source result on another thesis attests another hash: nobody can match blocks across the record", JSON.stringify(perp.o.body.sources) === JSON.stringify(both.o.body.sources) && perp.attested.sourcesHash !== both.attested.sourcesHash)
+      check("perp route: the source check is attested the same way; it runs no market-rules check, so no hash of one is sent",
+        perp.o.status === 200 && perp.attested.sourcesHash === advisoryHash(perp.o.body.sources, PERP_INTENT) && perp.attested.settlementCheckHash === undefined && perp.o.body.settlement_check === undefined)
+      const missing = await issue({ ...VERDICT_FAIL, sources: sources("figure_not_in_source"), settlement_check: rules("aligned") })
+      check("a different source result changes that hash only, and leaves verdict, risk, flags and verdict_hash as they were",
+        missing.attested.sourcesHash !== both.attested.sourcesHash && missing.attested.settlementCheckHash === both.attested.settlementCheckHash && outcome(missing) === outcome(both))
+      const clash = await issue({ ...VERDICT_FAIL, sources: sources("supported"), settlement_check: rules("conflict") })
+      check("a market-rules conflict changes that hash only, and leaves verdict, risk, flags and verdict_hash as they were",
+        clash.attested.settlementCheckHash !== both.attested.settlementCheckHash && clash.attested.sourcesHash === both.attested.sourcesHash && outcome(clash) === outcome(both))
+      const other = await issue({ ...VERDICT_FAIL, sources: sources("supported", "another-reader") })
+      check("a block from another page reader is attested the same way", other.attested.sourcesHash === advisoryHash(other.o.body.sources, PM_INTENT) && other.attested.sourcesHash !== both.attested.sourcesHash)
+      const none = await issue(VERDICT_FAIL)
+      check("neither check on the result: no hash is sent (the encoder writes zero) and neither is shown",
+        none.n === 1 && none.attested.sourcesHash === undefined && none.attested.settlementCheckHash === undefined && none.o.body.sources === undefined && none.o.body.settlement_check === undefined)
     }
 
     // ── 1c. A MISSING OR EMPTY market, side or thesis is refused by a NAMED error, uncharged (ruled 2026-10-21) ──────
