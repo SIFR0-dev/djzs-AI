@@ -162,9 +162,9 @@
 
     <section id="check" aria-labelledby="h-check">
       <h2 id="h-check">Check that it holds</h2>
-      <p class="muted" style="margin-bottom:14px">Set your Coinbase per-order limit to 0 first, at coinbase.com/settings/agents. Coinbase's documentation says a limit of 0 pauses all agent orders, and lists spend limits as covering spot, futures, equities and international derivatives orders. So run both checks with a spot or futures order, not a prediction market one.</p>
+      <p class="muted" style="margin-bottom:14px">Set a Coinbase Max trade size below the size of your test order first, at coinbase.com/settings/agents: for a 10 USD test order, 1 USD. Coinbase's help page says a limit of 0 pauses all agent orders, but on 2026-12-30 its form refused 0. An order over the limit is refused. Coinbase lists spend limits as covering spot, futures, equities and international derivatives orders. So run both checks with a spot or futures order, not a prediction market one.</p>
       <ol class="flow">
-        <li><span class="n">1</span><span><b>The refusal.</b><span>Ask Claude Code to place a small order without checking it. The call must come back refused, with a line that starts <code>DJZS gate:</code>. If it reaches Coinbase instead, the hook is not loaded: leave the limit at 0 until this check passes.</span></span></li>
+        <li><span class="n">1</span><span><b>The refusal.</b><span>Ask Claude Code to place a small order without checking it. The call must come back refused, with a line that starts <code>DJZS gate:</code>. If it reaches Coinbase instead, the hook is not loaded: leave the limit in place until this check passes.</span></span></li>
         <li><span class="n">2</span><span><b>The pass.</b><span>Have it run <code>check_order</code> on that same order with your reason and what would prove it wrong, then place it. With a PASS the call goes past the hook, and Coinbase's limit should refuse it. A file named <code>audit-...json.used</code> in <code>~/.djzs-gate/</code> means the hook read the verdict and spent it on that order.</span></span></li>
       </ol>
       <p class="muted" style="margin-top:14px">To send nothing at all in the second check, decline Claude Code's own permission prompt for the Coinbase tool, if it shows one. The hook runs before that prompt, so the file is still written.</p>
