@@ -28,7 +28,8 @@
  * (served_by, when Firecrawl answered through a data provider, as it does for X posts) and when (fetched_at).
  *
  * NOT SCORED (v0.2). The block rides beside the verdict like the perp `mechanics` block: it never enters
- * the extraction input, risk_score, the verdict, verdict_hash, the PoL certificate or the EAS attestation.
+ * the extraction input, risk_score, the verdict, verdict_hash or the PoL certificate. The EAS attestation never
+ * states its result either; under receipt schema v3 it carries a hash of this block (advisory-hash.ts), a record and nothing more.
  * Letting a status move the verdict is a versioned taxonomy change and goes through the Q2 acceptance bar
  * first. Every failure here is fail-soft: the audit is never blocked, delayed past the budget, or altered.
  *
@@ -142,7 +143,7 @@ export interface TypedResult {
 export type TypedFetcher = (call: TypedCall) => Promise<TypedResult>
 
 const RULE =
-  "Not scored: never enters risk_score, the verdict, verdict_hash or the attestation. " +
+  "Not scored: never enters risk_score, the verdict or verdict_hash. Under receipt schema v3 the attestation carries a hash of this block, as a record only. " +
   "A passage counts only if it appears verbatim on the fetched page; every figure in the claim is looked up on the page by exact value. " +
   "figure_not_in_source = a stated figure is nowhere on the page; span_figure_mismatch = the confirmed passage carries different figures. source_sha256 = sha256 of the markdown the gate read. " +
   "route typed:* = the source's own data was read through a data provider with no LLM step: a record value matches a claim figure when it equals it or rounds to it at the claim's stated precision, " +

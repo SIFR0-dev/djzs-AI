@@ -27,7 +27,7 @@ const read = (f) => readFileSync(new URL(f, SITE), "utf8")
 const LOADS_CODE = []
 const IS_CALLED = [
   "https://mcp.djzs.ai", "https://scan.djzs.ai",
-  "https://base.llamarpc.com", "https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://1rpc.io",
+  "https://mainnet.base.org", "https://base-rpc.publicnode.com",
   "https://uploader.irys.xyz",
 ]
 // A link needs nothing from the policy. The site's own address is 'self' to it.

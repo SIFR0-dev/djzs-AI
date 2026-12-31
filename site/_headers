@@ -6,7 +6,7 @@
 #                wallet library is /assets/vendor/viem-*.js, built by djzs-trust-mcp/scripts/site-viem.mjs
 #   connect-src  mcp.djzs.ai: the free check, the markets list, the paid routes
 #                scan.djzs.ai: feed.json, for the home page's Scan Room strip
-#                base.llamarpc.com, base-rpc.publicnode.com, mainnet.base.org, 1rpc.io: the Base RPCs /verify reads
+#                mainnet.base.org, base-rpc.publicnode.com: the Base RPCs /verify reads
 #                uploader.irys.xyz: the Irys index /verify reads
 #                cloudflareinsights.com: Cloudflare's docs name it for Web Analytics (today it reports to this site)
 # 'unsafe-inline' has to stay for now: the pages' own scripts are inline, and Cloudflare adds one to every page (its
@@ -19,7 +19,7 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://mcp.djzs.ai https://scan.djzs.ai https://base.llamarpc.com https://base-rpc.publicnode.com https://mainnet.base.org https://1rpc.io https://uploader.irys.xyz https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://mcp.djzs.ai https://scan.djzs.ai https://mainnet.base.org https://base-rpc.publicnode.com https://uploader.irys.xyz https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 /assets/*
   Cache-Control: public, max-age=86400
 /assets/fonts/*

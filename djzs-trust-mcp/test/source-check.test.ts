@@ -4,8 +4,10 @@
  * Pins: citation extraction, claim binding, every status and its precedence, the verbatim gate on
  * proposed passages (a highlight that is not on the page never counts), exact-value figure matching,
  * fixed failure codes, and NON-SCORING: attaching the block through the x402 adapter leaves the
- * verdict, risk_score, flags and verdict_hash byte-identical.
+ * verdict, risk_score, flags and verdict_hash byte-identical. Also: legal.html names the page reader the
+ * block names, so the reader cannot be changed without telling the people whose links it receives.
  */
+import { readFileSync } from "node:fs"
 import {
   extractCitations, claimFor, figuresIn, confirmSpan, decideSource, runSourceCheck,
   buildFirecrawlFetcher, MAX_SOURCES, type FetchedPage, type PageFetcher,
@@ -123,6 +125,11 @@ check("fetcher: provider HTTP error → fixed code, no body text", [http402.ok, 
 
 // ── v0.2: page provenance ───────────────────────────────────────────────────
 check("contract is v0.2", SOURCE_CHECK_CONTRACT, "DJZS-SRC-v0.2")
+{
+  const reader = (await runSourceCheck("no link here", null)).provider
+  const line = /<p>If your thesis links to a page,[\s\S]*?<\/p>/.exec(readFileSync("../site/legal.html", "utf8"))?.[0] ?? ""
+  check(`legal.html names the page reader the block names (${reader})`, line.toLowerCase().includes(reader.toLowerCase()), true)
+}
 const moved = decideSource(U, claim, page({ highlights: "Traders now see a 70% probability of a December cut", finalUrl: "https://news.example.com/fed-odds/dec", servedBy: null, fetchedAt: "2026-11-22T21:00:00.000Z" }))
 check("page route records the redirect target and the fetch time",
   [moved.route, moved.resolved_url, moved.fetched_at], ["page", "https://news.example.com/fed-odds/dec", "2026-11-22T21:00:00.000Z"])

@@ -1650,8 +1650,8 @@ const PAID_ROUTE_RESPONSES = {
                     thesis_present: { type: "boolean" },
                   },
                 },
-                sources: { type: "object", description: "Source check (DJZS-SRC). Non-scoring: never part of the verdict, its hash or the attestation." },
-                settlement_check: { type: "object", description: "Settlement check (DJZS-SET), prediction-market route only: the thesis's settlement dates and figures against the venue's own rules. Non-scoring." },
+                sources: { type: "object", description: "Source check (DJZS-SRC). Non-scoring: never part of the verdict or its hash. Under receipt schema v3 the attestation carries a hash of this block, as a record only." },
+                settlement_check: { type: "object", description: "Settlement check (DJZS-SET), prediction-market route only: the thesis's settlement dates and figures against the venue's own rules. Non-scoring. Under receipt schema v3 the attestation carries a hash of this block, as a record only." },
                 eas_uid: { type: ["string", "null"], description: "EAS attestation on Base, payer as recipient. null when eas_error is set." },
                 eas_tx: { type: ["string", "null"] },
                 eas_schema: { type: "string" },
@@ -1768,7 +1768,9 @@ const PAID_ROUTE_RESPONSES = {
     "and the verdict is attested on EAS. Legacy: POST /x402/verify takes the prediction-market thesis as free text. " +
     "A well-formed prediction-market thesis states the claim, a SOURCED probability with a citation, the event that would prove it wrong, " +
     "and the edge versus the market price. A consensus-only thesis with no source returns FAIL (DJZS-M03 PROBABILITY_UNSOURCED) and no order should be placed. " +
-    "Abstention is a first-class outcome. The audit reads reasoning only: it does not read markets, verify quoted prices, or check whether an instrument has already settled. " +
+    "Abstention is a first-class outcome. The verdict reads reasoning only. Beside it, and never scored, the free check and both object routes return " +
+    "`sources` (whether the pages the thesis links, up to three, say what it quotes) and, for prediction markets, `settlement_check` (whether the market " +
+    "is still open and settles on the terms the thesis states). Nothing here checks that a quoted price is live or that the facts are true. " +
     "Informational only, not financial advice: see https://djzs.ai/legal."
 
   const tags = doc["tags"] as Array<Record<string, string>>
@@ -1888,6 +1890,8 @@ const PAID_ROUTE_RESPONSES = {
             properties: {
               ok: { type: "boolean", const: true },
               kind: { type: "string", enum: TRY_KINDS },
+              sources: { type: "object", description: "Source check (DJZS-SRC): whether the pages the thesis links, up to three, say what it quotes. Non-scoring: never part of the verdict or its hash." },
+              settlement_check: { type: "object", description: "Settlement check (DJZS-SET), kind pm only: whether the market the thesis names is still open and settles on the terms it states. Non-scoring: never part of the verdict or its hash." },
               verdict: { type: "string", enum: ["PASS", "WAIT", "FAIL", "REFUSED_SCOPE"] },
               reason: { type: "string", description: "REFUSED_SCOPE only." },
               risk_score: { type: "number" },

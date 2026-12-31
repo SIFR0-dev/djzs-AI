@@ -30,7 +30,8 @@ rest of the tally:
 
 ```
 bytes32 intentHash,string verdict,uint8 riskScore,string[] flags,string rulesetVersion,
-uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash
+uint8 unknownCount,bool bounded,bool thesisPresent,bytes32 policyHash,bytes32 sourcesHash,
+bytes32 settlementCheckHash
 ```
 
 `policyHash` is reserved for the operator's policy: a hash the operator computes over the policy its
@@ -38,6 +39,22 @@ agent ran under, `bytes32(0)` when none was given. The resolver records it and i
 `VerdictChecked`, so an operator can find every verdict checked under its policy. The rule never
 reads it, so it cannot change a verdict or a risk score. It was added before v3 was registered,
 because a registered schema cannot change.
+
+`sourcesHash` and `settlementCheckHash` were added for the same reason (2026-12-29 and 2026-12-30). Each
+commits to one of the two unscored checks the receipt shows, `sources` and `settlement_check`: sha256 over
+`{"block": <the block>, "intent": <the intent as the caller sent it>}` as JSON, keys sorted at every level,
+no whitespace; `bytes32(0)` when the receipt has no such block. Recorded, never scored. Without them a result
+can be edited or cut out of a copied receipt and djzs.ai/verify still answers "Receipt verified", because
+nothing on the record speaks about it. They cover the page reader's name like any other field, so changing
+readers needs no new schema. The rule is `djzs-trust-mcp/src/advisory-hash.ts`.
+
+The intent is in the hash so that the record does not say too much. It is public, permanent, and names the
+paying wallet, and a market-rules block can be nothing but public market data and a time. Hashed alone, that
+can be guessed: in a test on 2026-12-30 one CPU core recovered the market from the hash in six seconds, from
+a list of 200. With the intent in it a stranger must guess the whole thesis first, and `intentHash` has always
+let anyone confirm that guess.
+
+What they do not cover: audits paid over MCP, whose record is the Irys certificate.
 
 EAS calls the resolver on every attestation under the schema. The resolver derives the verdict from
 the tally with `DJZSVerdictRule` and returns false when the stated verdict or risk score differs, and
@@ -61,7 +78,7 @@ then the Worker.
 
 ```sh
 cd ~/djzs-om
-npx hardhat test test/DJZSVerdictRule.test.cjs test/DJZSVerdictResolver.test.cjs   # 13 passing
+npx hardhat test test/DJZSVerdictRule.test.cjs test/DJZSVerdictResolver.test.cjs   # 15 passing
 npx tsx tests/verdict-rule-fixtures.ts --check                                       # fixture current
 npx hardhat run scripts/deploy-verdict-rule.cjs --network base                       # dry: deploys rule + resolver, prints the UID, registers nothing
 ```
@@ -79,8 +96,9 @@ without REGISTER_SCHEMA to deploy nothing new but print again.) Then:
    `npx wrangler deploy` from `djzs-trust-mcp/`. From that version every verdict is attested under v3;
    a response's `eas_schema` is the v3 UID. Roll back by removing the var and redeploying.
 2. `site/verify.html`: set `DJZS_RESOLVER` to the resolver address, lower case, and deploy the site.
-   The verifier then accepts both schemas, decodes the tally, and adds a "Rule on chain" row that
-   calls `check` on the resolver.
+   The verifier then accepts both schemas, decodes the tally, adds a "Rule on chain" row that
+   calls `check` on the resolver, and compares the receipt's source check and market-rules check
+   with the two hashes.
 3. `site/ruleset.html`: the DJZS-VR rung goes from BUILT to LIVE with the addresses and the schema UID.
 4. Record here: rule address, resolver address, schema v3 UID, registration tx, first v3 attestation.
 
@@ -94,7 +112,7 @@ without REGISTER_SCHEMA to deploy nothing new but print again.) Then:
 
 ## Cost
 
-One `attest` under v3 pays the resolver call: decoding eight fields, a keccak per code, and one
+One `attest` under v3 pays the resolver call: decoding eleven fields, a keccak per code, and one
 external call into the rule. Expect the attestation to cost a few tens of thousands of gas more
 than v2; measure on the first v3 attestation and record it above. The attester is the same
 wallet, 0xfB0e11471D41f88D1eE43A1bA38d885fb6b77824.
