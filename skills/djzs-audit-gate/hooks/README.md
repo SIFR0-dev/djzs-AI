@@ -100,14 +100,17 @@ and Node 18 or later on your PATH. Then go to "Check it".
 
 ### Check it
 
-Set your Coinbase per-order limit to 0 first (coinbase.com/settings/agents).
-Coinbase's documentation says a limit of 0 pauses all agent orders, and lists
-spend limits as covering spot, futures, equities and international derivatives
-orders. So run both checks with a spot or futures order, not an event contract.
+Set a Coinbase Max trade size below the size of your test order first
+(coinbase.com/settings/agents): for a 10 USD test order, 1 USD. Coinbase's help
+page says a limit of 0 pauses all agent orders, but on 2026-12-30 its form
+refused 0 ("Enter an amount greater than zero"). An order over the limit is
+refused. Coinbase lists spend limits as covering spot, futures, equities and
+international derivatives orders. So run both checks with a spot or futures
+order, not an event contract.
 
 1. The refusal: ask Claude Code to place a small order without auditing it.
    The call must come back refused with a line starting `DJZS gate:`. If it
-   reaches Coinbase instead, the hook is not loaded: leave the limit at 0
+   reaches Coinbase instead, the hook is not loaded: leave the limit in place
    until this check passes.
 2. The pass: have it run `check_order` on that same order with a reason and
    what would prove it wrong, then place it. With a PASS the call goes past
